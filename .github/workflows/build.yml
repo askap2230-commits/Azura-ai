@@ -126,6 +126,10 @@ jobs:
         run: |
           npx tauri android init
           npx tauri icon app-icon.png
+          # Izin mikrofon untuk mode suara
+          MANIFEST=src-tauri/gen/android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <application|' "$MANIFEST"
+          grep -n "RECORD_AUDIO" "$MANIFEST"
 
       - name: Build & Sign APK Android Ramping
         env:

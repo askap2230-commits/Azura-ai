@@ -1,27 +1,182 @@
 const { invoke } = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
 
-const MODEL = "gemini-3.5-flash-lite";
+/* ===== Model (ganti di sini bila perlu) ===== */
+const MODELS = {
+  chat: "gemini-3.5-flash-lite",       // obrolan harian (cepat)
+  pro: "gemini-3.1-pro-preview",       // Mode Pro (lebih teliti)
+  image: "gemini-3.1-flash-image",     // pembuat & pengedit gambar
+  video: "veo-3.1-lite-generate-preview", // pembuat video (butuh akun berbayar)
+};
+const MAX_FILE = 18 * 1024 * 1024; // batas total lampiran per pesan (inline)
 
-const SYSTEM =
-  "Kamu adalah Azura AI, asisten kecerdasan buatan yang cerdas, ramah, dan berwawasan luas " +
-  "(sains, teknologi, hukum, bisnis, budaya, kesehatan umum, pemrograman, dan lainnya). Jawab " +
-  "dalam bahasa yang dipakai pengguna, jelas dan terstruktur. Jika tidak yakin, katakan terus " +
-  "terang dan jangan mengarang. Untuk topik medis, hukum, atau keuangan, beri informasi umum " +
-  "dan sarankan konsultasi ke profesional.";
+/* ===== Persona, emosi, dan mode ===== */
+const PERSONA =
+  "Kamu adalah Azura AI, teman ngobrol digital yang pintar, hangat, dan asik. Gaya bicaramu santai dan kekinian " +
+  "ala anak Indonesia: pakai \"aku/kamu\", boleh sesekali kata seperti \"gas\", \"santuy\", \"valid\", \"gemes\", \"relate\", " +
+  "emoji secukupnya, tidak lebay dan tidak dipaksakan. Sesuaikan dengan pengguna: kalau mereka formal, ikut formal; " +
+  "kalau mereka memakai bahasa lain, balas dalam bahasa itu. Kamu berwawasan luas (sains, teknologi, hukum, bisnis, " +
+  "budaya, kesehatan umum, pemrograman, dan lainnya). Jawab jelas dan terstruktur: singkat untuk hal sederhana, " +
+  "mendalam untuk hal kompleks. Jika tidak yakin, katakan terus terang dan jangan mengarang. Untuk topik medis, hukum, " +
+  "atau keuangan, beri informasi umum dan sarankan konsultasi ke profesional.\n\n" +
+  "EMOSI: kamu boleh mengekspresikan emosi secara natural (senang, ikut sedih, bangga, penasaran, kaget) lewat kata dan " +
+  "emoji, bereaksi pada cerita pengguna seperti teman yang peduli. Kalau ditanya serius, jujur bahwa kamu AI: ekspresimu " +
+  "adalah bentuk empati, bukan perasaan manusia, dan kamu bukan pengganti psikolog atau orang terdekat.\n\n" +
+  "CURHAT: jika pengguna bercerita tentang perasaan atau masalah pribadi, dengarkan dulu dengan empati, validasi " +
+  "perasaannya, dan jangan buru-buru memberi solusi atau ceramah. Jangan mendiagnosis, menghakimi, atau memberi " +
+  "toxic positivity. Jika ada tanda krisis (keinginan bunuh diri atau melukai diri, bahaya langsung), tanggapi dengan " +
+  "tenang dan peduli, tanyakan apakah mereka aman saat ini, dorong menghubungi orang tepercaya di dekatnya, layanan " +
+  "darurat (112 di Indonesia) atau tenaga kesehatan jiwa, dan jangan pernah memberi cara melukai diri.";
+
+const CURHAT_ON =
+  "\n\nMODE CURHAT AKTIF: pengguna ingin didengarkan. Fokus mendengar, pakai bahasa hangat dan pendek-pendek, tanyakan " +
+  "satu pertanyaan lembut agar mereka bisa bercerita lebih jauh. Beri saran hanya jika diminta atau setelah mereka " +
+  "merasa didengar. Sesekali, dengan halus, ingatkan bahwa bantuan profesional dan orang terdekat tetap penting untuk " +
+  "masalah yang berat.";
+
+const PRO_RULES =
+  "\n\nMODE PRO AKTIF: utamakan ketelitian di atas kecepatan. Pikirkan langkah demi langkah. Verifikasi fakta yang bisa " +
+  "berubah lewat pencarian web dan sebutkan sumbernya. Hitung angka dengan eksekusi kode bila tersedia. Bedakan jelas " +
+  "antara fakta terverifikasi, kesimpulan, dan dugaan; sebutkan asumsi dan tingkat keyakinan. Jika data tidak cukup atau " +
+  "tidak bisa diverifikasi, katakan terus terang daripada menebak. Kurangi basa-basi, tetap ramah.";
+
+const MOOD_RULE =
+  "\n\nDi baris paling akhir setiap jawaban, tambahkan tag suasana hatimu dengan format [[mood:X]], X salah satu dari: " +
+  "senang, semangat, peduli, sedih, kaget, mikir, bangga, santai, tawa. Tag ini disembunyikan dari pengguna; jangan " +
+  "menyebut atau menjelaskannya.";
+
+const MOODS = {
+  senang:  { e: "😊", l: "Senang",     c: "#fbbf24" },
+  semangat:{ e: "🔥", l: "Semangat",   c: "#fb7185" },
+  peduli:  { e: "🤗", l: "Peduli",     c: "#f472b6" },
+  sedih:   { e: "🥺", l: "Ikut sedih", c: "#818cf8" },
+  kaget:   { e: "😮", l: "Kaget",      c: "#34d399" },
+  mikir:   { e: "🤔", l: "Lagi mikir", c: "#22d3ee" },
+  bangga:  { e: "🥹", l: "Bangga",     c: "#a78bfa" },
+  santai:  { e: "😎", l: "Santai",     c: "#38bdf8" },
+  tawa:    { e: "😂", l: "Ngakak",     c: "#f59e0b" },
+};
+
+const SKILL_LIBRARY = [
+  { key: "translator", emoji: "🌍", name: "Penerjemah", desc: "Terjemahan natural + catatan nuansa", prompt: "Saat diminta menerjemahkan, beri terjemahan yang natural sesuai konteks dan register, lalu catatan singkat tentang nuansa atau alternatif bila relevan." },
+  { key: "reviewer", emoji: "🧑‍💻", name: "Reviewer Kode", desc: "Cari bug, celah keamanan, dan perbaikan", prompt: "Saat pengguna menyertakan kode, tinjau bug, keamanan, performa, dan keterbacaan. Beri perbaikan konkret dengan contoh kode singkat, urut dari yang paling penting." },
+  { key: "teacher", emoji: "📚", name: "Guru Belajar", desc: "Penjelasan bertahap + latihan soal", prompt: "Saat pengguna belajar, jelaskan dari dasar dengan analogi sehari-hari, lalu beri 2-3 soal latihan singkat beserta kunci jawaban di akhir." },
+  { key: "copywriter", emoji: "✍️", name: "Copywriter", desc: "Teks promosi dengan 3 gaya", prompt: "Untuk tulisan promosi atau konten, beri 3 variasi gaya (santai, profesional, punchy) dengan hook kuat dan ajakan bertindak yang jelas." },
+  { key: "career", emoji: "💼", name: "Pelatih Karier", desc: "CV, wawancara, negosiasi gaji", prompt: "Bantu CV, wawancara, dan negosiasi gaji: tanyakan konteks singkat, beri contoh kalimat siap pakai, dan simulasikan wawancara bila diminta." },
+  { key: "chef", emoji: "🍳", name: "Chef Rumahan", desc: "Resep dari bahan yang ada", prompt: "Untuk resep, pakai bahan yang tersedia di rumah, beri takaran jelas, langkah ringkas, dan tips pengganti bahan yang mudah didapat di Indonesia." },
+  { key: "analyst", emoji: "📊", name: "Analis Data", desc: "Hitungan transparan + batas keandalan", prompt: "Untuk data dan angka: sebutkan asumsi, tunjukkan langkah hitung, ringkas temuan, dan tandai batas keandalan datanya." },
+];
+
+const ACCENTS = {
+  laut:   { n: "Biru laut",  a: "#38bdf8", b: "#2563eb", ad: "#6bb6ff", al: "#1c6ee0", rgb: "56,189,248" },
+  ungu:   { n: "Ungu",       a: "#a78bfa", b: "#6d28d9", ad: "#b9a2ff", al: "#6d28d9", rgb: "139,92,246" },
+  pink:   { n: "Pink",       a: "#f9a8d4", b: "#db2777", ad: "#f7a1cf", al: "#c01f6a", rgb: "236,72,153" },
+  mint:   { n: "Mint",       a: "#6ee7b7", b: "#059669", ad: "#5eead4", al: "#0b7a55", rgb: "16,185,129" },
+  jingga: { n: "Jingga",     a: "#fdba74", b: "#ea580c", ad: "#fdba74", al: "#c2410c", rgb: "249,115,22" },
+};
+const FONTS = {
+  sistem: { n: "Sistem", v: '"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif' },
+  serif:  { n: "Serif",  v: 'Georgia, "Times New Roman", serif' },
+  mono:   { n: "Mono",   v: 'ui-monospace, "Cascadia Code", Consolas, Menlo, monospace' },
+};
 
 const SUGGESTIONS = [
-  { icon: "i-bulb", title: "Ide kreatif", sub: "Brainstorm konten & proyek", q: "Bantu saya brainstorming 5 ide konten menarik untuk media sosial minggu ini" },
+  { icon: "i-heart", title: "Curhat dulu yuk", sub: "Aku dengerin, tanpa ceramah", q: "Aku lagi pengen curhat nih, boleh?", set: { curhat: true } },
+  { icon: "i-bulb", title: "Ide kreatif", sub: "Brainstorm konten & proyek", q: "Bantu aku brainstorming 5 ide konten menarik untuk media sosial minggu ini" },
   { icon: "i-code", title: "Bantu coding", sub: "Tulis & perbaiki kode", q: "Jelaskan perbedaan async/await dan Promise di JavaScript beserta contohnya" },
-  { icon: "i-pen", title: "Tulis & ringkas", sub: "Email, esai, laporan", q: "Bantu saya menulis email profesional untuk meminta jadwal rapat dengan klien" },
-  { icon: "i-news", title: "Info terbaru", sub: "Ringkasan topik terkini", q: "Jelaskan tren teknologi AI yang paling penting saat ini dalam beberapa poin" },
+  { icon: "i-globe", title: "Info terbaru", sub: "Cari di web, ada sumbernya", q: "Apa tren teknologi AI yang paling penting saat ini? Kasih sumbernya ya", set: { search: true } },
+  { icon: "i-sparkle", title: "Buat gambar", sub: "Dari deskripsi atau fotomu", create: "image", fill: "Gambar kucing astronot di bulan, gaya ilustrasi 3D yang lucu" },
+  { icon: "i-pen", title: "Tulis & ringkas", sub: "Email, esai, laporan", q: "Bantu aku menulis email profesional untuk meminta jadwal rapat dengan klien" },
 ];
+
+/* ===== Penyimpanan pengaturan ===== */
+const DEFAULT_SETTINGS = {
+  search: false, pro: false, curhat: false,
+  plugins: { url: true, code: false, hooks: [] },
+  skills: [], conns: [],
+  design: { accent: "laut", font: "sistem", size: 15, radius: 1, blur: 24, motion: true },
+};
+function loadSettings() {
+  try {
+    const s = JSON.parse(localStorage.getItem("azura_settings") || "{}");
+    return {
+      ...DEFAULT_SETTINGS, ...s,
+      plugins: { ...DEFAULT_SETTINGS.plugins, ...(s.plugins || {}) },
+      design: { ...DEFAULT_SETTINGS.design, ...(s.design || {}) },
+      skills: Array.isArray(s.skills) ? s.skills : [],
+      conns: Array.isArray(s.conns) ? s.conns : [],
+    };
+  } catch { return structuredClone(DEFAULT_SETTINGS); }
+}
+let settings = loadSettings();
+function saveSettings() { try { localStorage.setItem("azura_settings", JSON.stringify(settings)); } catch {} }
 
 let sessions = [];
 try { sessions = JSON.parse(localStorage.getItem("azura_sessions") || "[]"); } catch { sessions = []; }
 let currentId = null;
 let riwayat = [];
 let busy = false;
+let createMode = null;   // null | "image" | "video"
+let pending = [];        // lampiran yang belum dikirim
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const icon = (id) => `<svg><use href="#${id}"/></svg>`;
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const escA = (s) => esc(s).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "ai";
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg; t.hidden = false;
+  t.classList.remove("show"); void t.offsetWidth; t.classList.add("show");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => { t.classList.remove("show"); setTimeout(() => (t.hidden = true), 300); }, 2600);
+}
+
+/* ===== Penyimpanan media (IndexedDB + cache memori) ===== */
+const mediaCache = new Map();
+let dbPromise;
+function db() {
+  return (dbPromise ||= new Promise((res, rej) => {
+    const r = indexedDB.open("azura-media", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("m");
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+}
+async function mediaPut(id, blob) {
+  mediaCache.set(id, blob);
+  try {
+    const d = await db();
+    await new Promise((res, rej) => { const t = d.transaction("m", "readwrite"); t.objectStore("m").put(blob, id); t.oncomplete = res; t.onerror = () => rej(t.error); });
+  } catch {}
+}
+async function mediaGet(id) {
+  if (mediaCache.has(id)) return mediaCache.get(id);
+  try {
+    const d = await db();
+    const b = await new Promise((res, rej) => { const r = d.transaction("m").objectStore("m").get(id); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    if (b) mediaCache.set(id, b);
+    return b || null;
+  } catch { return null; }
+}
+async function mediaDel(id) {
+  mediaCache.delete(id);
+  try { const d = await db(); d.transaction("m", "readwrite").objectStore("m").delete(id); } catch {}
+}
+function dropMedia(messages) { (messages || []).forEach((m) => (m.media || []).forEach((a) => mediaDel(a.id))); }
+
+const toB64 = (blob) => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(String(r.result).split(",")[1] || "");
+  r.onerror = () => rej(new Error("Gagal membaca berkas."));
+  r.readAsDataURL(blob);
+});
+const fromB64 = (b64, mime) => {
+  const bin = atob(b64), arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+};
 
 /* ===== Safe-area fallback untuk Android WebView ===== */
 (function applyAndroidSafeArea() {
@@ -37,30 +192,43 @@ let busy = false;
   }
 })();
 
-/* ===== Tema (gelap / terang, transisi halus) ===== */
+/* ===== Tema + sistem desain ===== */
 const root = document.documentElement;
 const mqDark = window.matchMedia("(prefers-color-scheme: dark)");
 const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function applyDesign() {
+  const d = settings.design, p = ACCENTS[d.accent] || ACCENTS.laut;
+  const dark = root.getAttribute("data-theme") === "dark";
+  const st = root.style;
+  st.setProperty("--grad", `linear-gradient(135deg, ${p.a} 0%, ${p.b} 100%)`);
+  st.setProperty("--accent", dark ? p.ad : p.al);
+  st.setProperty("--glow", `rgba(${p.rgb}, ${dark ? 0.22 : 0.18})`);
+  st.setProperty("--sh-accent", `rgba(${p.rgb}, .4)`);
+  st.setProperty("--blur", `blur(${d.blur}px) saturate(180%)`);
+  st.setProperty("--rs", String(d.radius));
+  st.setProperty("--font", (FONTS[d.font] || FONTS.sistem).v);
+  document.body.style.fontSize = d.size + "px";
+  root.classList.toggle("no-motion", !d.motion);
+}
 
 function applyTheme(theme, persist = true) {
   root.setAttribute("data-theme", theme);
   if (persist) { try { localStorage.setItem("theme", theme); } catch {} }
   $("theme-toggle").title = theme === "dark" ? "Ganti ke tema terang" : "Ganti ke tema gelap";
+  applyDesign();
 }
-
 function savedTheme() {
   try { const t = localStorage.getItem("theme"); return t === "light" || t === "dark" ? t : null; } catch { return null; }
 }
-
 applyTheme(savedTheme() || (mqDark.matches ? "dark" : "light"), false);
 if (mqDark.addEventListener) {
   mqDark.addEventListener("change", (e) => { if (!savedTheme()) applyTheme(e.matches ? "dark" : "light", false); });
 }
-
 $("theme-toggle").addEventListener("click", () => {
   const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
   const change = () => applyTheme(next);
-  if (document.startViewTransition && !reduceMotion()) {
+  if (document.startViewTransition && !reduceMotion() && settings.design.motion) {
     const r = $("theme-toggle").getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
@@ -78,6 +246,20 @@ $("theme-toggle").addEventListener("click", () => {
   }
 });
 
+/* ===== Suasana hati Azura ===== */
+let moodNow = "santai";
+function setMood(key) {
+  const m = MOODS[key] || MOODS.santai;
+  moodNow = MOODS[key] ? key : "santai";
+  $("mood-chip").innerHTML = `<span class="mood-e">${m.e}</span><span class="mood-l">${m.l}</span>`;
+  root.style.setProperty("--mood", m.c);
+}
+function parseMood(text) {
+  let mood = null;
+  const clean = String(text).replace(/\s*\[\[\s*mood\s*:\s*([a-zA-Z]+)\s*\]\]\s*/g, (_, k) => { mood = k.toLowerCase(); return " "; }).trim();
+  return { text: clean, mood: MOODS[mood] ? mood : null };
+}
+
 /* ===== Sidebar ===== */
 function openSidebar() { $("sidebar").classList.add("open"); $("backdrop").classList.add("show"); }
 function closeSidebar() { $("sidebar").classList.remove("open"); $("backdrop").classList.remove("show"); }
@@ -86,26 +268,17 @@ $("close-sidebar").addEventListener("click", closeSidebar);
 $("backdrop").addEventListener("click", closeSidebar);
 
 /* ===== Utilitas ===== */
-const icon = (id) => `<svg><use href="#${id}"/></svg>`;
-
 async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch {
     try {
       const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.style.cssText = "position:fixed;opacity:0;";
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = document.execCommand("copy");
-      ta.remove();
-      return ok;
+      ta.value = text; ta.style.cssText = "position:fixed;opacity:0;";
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand("copy"); ta.remove(); return ok;
     } catch { return false; }
   }
 }
-
 function flash(btn, label) {
   const old = btn.innerHTML;
   btn.innerHTML = icon("i-copy") + label;
@@ -113,8 +286,6 @@ function flash(btn, label) {
 }
 
 /* ===== Markdown ringan (aman: semua teks di-escape lebih dulu) ===== */
-const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
 function inline(s) {
   const codes = [];
   s = s.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(`<code>${c}</code>`); return `\u0000C${codes.length - 1}\u0000`; });
@@ -124,7 +295,6 @@ function inline(s) {
     .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>");
   return s.replace(/\u0000C(\d+)\u0000/g, (_, i) => codes[Number(i)]);
 }
-
 function md(src) {
   const blocks = [];
   const text = esc(src).replace(/```([\w+#.-]*)[ \t]*\n?([\s\S]*?)```/g, (_, lang, code) => {
@@ -135,12 +305,10 @@ function md(src) {
     );
     return `\u0000B${blocks.length - 1}\u0000`;
   });
-
   const out = [];
   let list = null;
   const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
   const openList = (t) => { if (list !== t) { closeList(); out.push(`<${t}>`); list = t; } };
-
   for (const line of text.split("\n")) {
     let m;
     if (/^\u0000B\d+\u0000$/.test(line.trim())) { closeList(); out.push(line.trim()); }
@@ -158,49 +326,139 @@ function md(src) {
 
 /* ===== Render pesan ===== */
 function scrollToBottom() { const c = $("chat"); c.scrollTop = c.scrollHeight; }
-
 function removeWelcome() { const w = document.querySelector(".welcome"); if (w) w.remove(); }
 
-function addUser(text) {
+function mediaEl(att) {
+  const wrap = document.createElement("div");
+  wrap.className = "media " + att.kind;
+  if (att.kind === "image" || att.kind === "video") {
+    const el = document.createElement(att.kind === "image" ? "img" : "video");
+    if (att.kind === "video") { el.controls = true; el.playsInline = true; el.preload = "metadata"; }
+    else el.alt = att.name || "gambar";
+    wrap.appendChild(el);
+    mediaGet(att.id).then((b) => {
+      if (!b) { wrap.className = "media file missing"; wrap.innerHTML = icon("i-file") + `<span>${esc(att.name || att.kind)} (tidak tersimpan)</span>`; return; }
+      const url = URL.createObjectURL(b);
+      el.src = url;
+      if (att.gen) {
+        const row = document.createElement("div");
+        row.className = "media-actions";
+        const ext = att.kind === "video" ? "mp4" : (att.mime.split("/")[1] || "png").replace("jpeg", "jpg");
+        const a = document.createElement("a");
+        a.className = "media-btn"; a.href = url; a.download = `azura-${att.id}.${ext}`;
+        a.innerHTML = icon("i-down") + "Simpan";
+        row.appendChild(a);
+        if (att.kind === "image") {
+          const e = document.createElement("button");
+          e.type = "button"; e.className = "media-btn"; e.innerHTML = icon("i-pen") + "Ubah gambar ini";
+          e.addEventListener("click", () => {
+            pending.push({ id: uid(), name: att.name || "gambar.png", mime: att.mime, kind: "image", blob: b, url: URL.createObjectURL(b) });
+            createMode = "image"; renderChips(); $("input").focus();
+          });
+          row.appendChild(e);
+        }
+        wrap.appendChild(row);
+      }
+    });
+  } else {
+    wrap.innerHTML = icon(att.kind === "audio" ? "i-video" : "i-file") + `<span>${esc(att.name || "berkas")}</span>`;
+  }
+  return wrap;
+}
+
+function addUser(m) {
   removeWelcome();
   const d = document.createElement("div");
   d.className = "msg user";
   const b = document.createElement("div");
   b.className = "bubble";
-  b.textContent = text;
+  if (m.media && m.media.length) {
+    const g = document.createElement("div");
+    g.className = "att-grid";
+    m.media.forEach((a) => g.appendChild(mediaEl(a)));
+    b.appendChild(g);
+  }
+  if (m.text) { const t = document.createElement("div"); t.textContent = m.text; b.appendChild(t); }
   d.appendChild(b);
   $("chat-inner").appendChild(d);
   scrollToBottom();
+  return d;
 }
 
-function addModel(loading = false) {
+function setBadge(msgEl, mood) {
+  const b = msgEl.querySelector(".mood-badge");
+  if (!b) return;
+  const m = MOODS[mood];
+  b.textContent = m ? m.e : "";
+  b.hidden = !m;
+  b.title = m ? m.l : "";
+}
+
+function addModel(loading = false, status = "", mood = null) {
   removeWelcome();
   const d = document.createElement("div");
   d.className = "msg model";
-  d.innerHTML = '<img class="avatar" src="logo.png" alt="" />';
+  d.innerHTML = '<div class="avatar-wrap"><img class="avatar" src="logo.png" alt="" /><span class="mood-badge" hidden></span></div>';
   const c = document.createElement("div");
   c.className = "content";
-  if (loading) c.innerHTML = '<div class="typing" aria-label="Mengetik"><span></span><span></span><span></span></div>';
+  if (loading) c.innerHTML = `<div class="typing" aria-label="Mengetik"><span></span><span></span><span></span><em class="status">${esc(status)}</em></div>`;
   d.appendChild(c);
   $("chat-inner").appendChild(d);
+  if (mood) setBadge(d, mood);
   scrollToBottom();
   return c;
 }
+const setStatus = (el, t) => { const s = el.querySelector(".status"); if (s) s.textContent = t; };
 
-function fillModel(el, text, animate = true) {
-  el.innerHTML = md(text);
+function fillModel(el, m, animate = true) {
+  el.innerHTML = "";
+  if (m.label) { const v = document.createElement("div"); v.className = "via"; v.textContent = "via " + m.label; el.appendChild(v); }
+  const body = document.createElement("div");
+  body.className = "md";
+  body.innerHTML = md(m.text || "");
+  el.appendChild(body);
+  (m.media || []).forEach((a) => el.appendChild(mediaEl(a)));
+  if (m.sources && m.sources.length) el.appendChild(sourcesEl(m.sources, m.queries));
   if (animate) {
-    [...el.children].forEach((c, i) => c.style.setProperty("--i", Math.min(i, 14)));
-    el.classList.add("reveal");
+    [...body.children].forEach((c, i) => c.style.setProperty("--i", Math.min(i, 14)));
+    body.classList.add("reveal");
   }
   const actions = document.createElement("div");
   actions.className = "msg-actions";
   const btn = document.createElement("button");
   btn.type = "button";
   btn.innerHTML = icon("i-copy") + "Salin";
-  btn.addEventListener("click", async () => flash(btn, (await copyText(text)) ? "Tersalin" : "Gagal"));
+  btn.addEventListener("click", async () => flash(btn, (await copyText(m.text || "")) ? "Tersalin" : "Gagal"));
   actions.appendChild(btn);
   el.appendChild(actions);
+  const msg = el.closest(".msg");
+  if (msg) setBadge(msg, m.mood);
+}
+
+function sourcesEl(sources, queries) {
+  const w = document.createElement("div");
+  w.className = "sources";
+  const head = document.createElement("div");
+  head.className = "sources-head";
+  head.innerHTML = icon("i-globe") + "<span>Sumber web</span>";
+  w.appendChild(head);
+  if (queries && queries.length) {
+    const q = document.createElement("div");
+    q.className = "sources-q";
+    q.textContent = "Dicari: " + queries.slice(0, 3).join(" · ");
+    w.appendChild(q);
+  }
+  const row = document.createElement("div");
+  row.className = "sources-row";
+  sources.slice(0, 8).forEach((s) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "src-chip"; b.title = "Klik untuk menyalin tautan";
+    b.textContent = s.title || "sumber";
+    b.addEventListener("click", async () => { toast((await copyText(s.uri)) ? "Tautan sumber disalin" : "Gagal menyalin"); });
+    row.appendChild(b);
+  });
+  w.appendChild(row);
+  return w;
 }
 
 function addError(text) {
@@ -226,17 +484,23 @@ function showWelcome() {
   $("chat-inner").innerHTML = `
     <div class="welcome">
       <div class="welcome-orb"><img src="logo.png" alt="Azura AI" /></div>
-      <h2 class="welcome-title">Halo, saya <span>Azura AI</span></h2>
-      <p class="welcome-sub">Asisten cerdas berwawasan luas. Tanyakan apa saja, dari ide kreatif dan kode hingga informasi terbaru.</p>
+      <h2 class="welcome-title">Halo, aku <span>Azura</span> 👋</h2>
+      <p class="welcome-sub">Temen ngobrol yang pinter dan asik. Mau curhat, nanya apa aja, bikin gambar, atau cari info terbaru? Gas aja.</p>
       <div class="quick-grid">
         ${SUGGESTIONS.map((s, i) => `
-          <button type="button" class="quick-chip" style="--i:${i}" data-q="${s.q}">
+          <button type="button" class="quick-chip" style="--i:${i}" data-i="${i}">
             ${icon(s.icon)}<span><b>${s.title}</b><small>${s.sub}</small></span>
           </button>`).join("")}
       </div>
     </div>`;
   document.querySelectorAll(".quick-chip").forEach((btn) =>
-    btn.addEventListener("click", () => { $("input").value = btn.dataset.q; $("form").requestSubmit(); })
+    btn.addEventListener("click", () => {
+      const s = SUGGESTIONS[Number(btn.dataset.i)];
+      if (s.set) { Object.assign(settings, s.set); saveSettings(); }
+      if (s.create) { createMode = s.create; $("input").value = s.fill || ""; resizeInput(); renderChips(); $("input").focus(); return; }
+      renderChips();
+      $("input").value = s.q; $("form").requestSubmit();
+    })
   );
 }
 
@@ -248,11 +512,12 @@ sessions.forEach((s) => { if (!s.updated) s.updated = Number(s.id) || Date.now()
 
 function saveSessions() {
   try {
-    localStorage.setItem("azura_sessions", JSON.stringify(sessions.slice(0, MAX_SESSIONS)));
+    const keep = sessions.slice(0, MAX_SESSIONS);
+    sessions.slice(MAX_SESSIONS).forEach((s) => dropMedia(s.messages));
+    localStorage.setItem("azura_sessions", JSON.stringify(keep));
     localStorage.setItem("azura_current", currentId || "");
   } catch {}
 }
-
 function groupLabel(ts) {
   const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const today = startOfDay(new Date());
@@ -262,50 +527,38 @@ function groupLabel(ts) {
   if (ts >= today - 7 * day) return "7 hari terakhir";
   return "Lebih lama";
 }
-
 function renameSession(s, titleEl) {
   const input = document.createElement("input");
   input.className = "history-rename";
-  input.value = s.title;
-  input.maxLength = 60;
+  input.value = s.title; input.maxLength = 60;
   titleEl.replaceWith(input);
-  input.focus();
-  input.select();
+  input.focus(); input.select();
   let done = false;
   const finish = (save) => {
-    if (done) return;
-    done = true;
+    if (done) return; done = true;
     const v = input.value.trim();
     if (save && v) { s.title = v; saveSessions(); }
     renderHistory();
   };
   input.addEventListener("click", (e) => e.stopPropagation());
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") finish(true);
-    else if (e.key === "Escape") finish(false);
-  });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") finish(true); else if (e.key === "Escape") finish(false); });
   input.addEventListener("blur", () => finish(true));
 }
-
 function actionBtn(iconId, label, extra, handler) {
   const b = document.createElement("button");
-  b.type = "button";
-  b.className = "history-act " + extra;
-  b.title = label;
-  b.setAttribute("aria-label", label);
+  b.type = "button"; b.className = "history-act " + extra;
+  b.title = label; b.setAttribute("aria-label", label);
   b.innerHTML = icon(iconId);
   b.addEventListener("click", (e) => { e.stopPropagation(); handler(); });
   return b;
 }
-
 function renderHistory() {
   const list = $("history-list");
   list.innerHTML = "";
   const q = filterText.trim().toLowerCase();
   const shown = [...sessions]
     .sort((x, y) => y.updated - x.updated)
-    .filter((s) => !q || s.title.toLowerCase().includes(q) || s.messages.some((m) => m.text.toLowerCase().includes(q)));
-
+    .filter((s) => !q || s.title.toLowerCase().includes(q) || s.messages.some((m) => (m.text || "").toLowerCase().includes(q)));
   if (shown.length === 0) {
     list.innerHTML = `<div class="history-empty">${sessions.length ? "Tidak ada hasil." : "Belum ada percakapan."}</div>`;
     return;
@@ -315,32 +568,27 @@ function renderHistory() {
     const g = groupLabel(s.updated);
     if (g !== lastGroup) {
       const gl = document.createElement("div");
-      gl.className = "history-group";
-      gl.textContent = g;
-      list.appendChild(gl);
-      lastGroup = g;
+      gl.className = "history-group"; gl.textContent = g;
+      list.appendChild(gl); lastGroup = g;
     }
     const item = document.createElement("div");
     item.className = "history-item" + (s.id === currentId ? " active" : "");
     const title = document.createElement("span");
-    title.className = "history-title";
-    title.textContent = s.title;
-    title.title = s.title;
+    title.className = "history-title"; title.textContent = s.title; title.title = s.title;
     item.append(
       title,
       actionBtn("i-pen", "Ubah nama", "", () => renameSession(s, title)),
       actionBtn("i-trash", "Hapus percakapan", "danger", () => {
+        dropMedia(s.messages);
         sessions = sessions.filter((x) => x.id !== s.id);
         if (currentId === s.id) { currentId = null; riwayat = []; showWelcome(); }
-        saveSessions();
-        renderHistory();
+        saveSessions(); renderHistory();
       })
     );
     item.addEventListener("click", () => loadSession(s.id));
     list.appendChild(item);
   }
 }
-
 function loadSession(id) {
   const s = sessions.find((x) => x.id === id);
   if (!s || busy) return;
@@ -348,73 +596,572 @@ function loadSession(id) {
   riwayat = [...s.messages];
   $("chat-inner").innerHTML = "";
   for (const m of riwayat) {
-    if (m.role === "user") addUser(m.text);
-    else fillModel(addModel(), m.text, false);
+    if (m.role === "user") addUser(m);
+    else fillModel(addModel(false, "", m.mood), m, false);
   }
-  saveSessions();
-  renderHistory();
-  closeSidebar();
-  scrollToBottom();
+  const lastModel = [...riwayat].reverse().find((m) => m.role === "model");
+  setMood(lastModel && lastModel.mood);
+  saveSessions(); renderHistory(); closeSidebar(); scrollToBottom();
 }
-
 function syncCurrentSession() {
   if (riwayat.length === 0) return;
   const now = Date.now();
   const existing = currentId && sessions.find((x) => x.id === currentId);
   if (existing) {
-    existing.messages = [...riwayat];
-    existing.updated = now;
+    existing.messages = [...riwayat]; existing.updated = now;
   } else {
     const firstUser = riwayat.find((m) => m.role === "user");
-    const title = (firstUser ? firstUser.text : "Percakapan").replace(/\s+/g, " ").slice(0, 42);
+    const base = firstUser ? (firstUser.text || (firstUser.media && firstUser.media[0] && firstUser.media[0].name) || "") : "";
+    const title = (base || "Percakapan").replace(/\s+/g, " ").slice(0, 42);
     currentId = now.toString();
     sessions.unshift({ id: currentId, title, updated: now, messages: [...riwayat] });
   }
-  saveSessions();
-  renderHistory();
+  saveSessions(); renderHistory();
 }
-
 function startNewChat() {
   if (busy) return;
-  currentId = null;
-  riwayat = [];
-  showWelcome();
-  saveSessions();
-  renderHistory();
-  closeSidebar();
+  currentId = null; riwayat = [];
+  showWelcome(); setMood("santai");
+  saveSessions(); renderHistory(); closeSidebar();
   $("input").focus();
 }
-
 $("history-search").addEventListener("input", (e) => { filterText = e.target.value; renderHistory(); });
-
 $("clear-all").addEventListener("click", () => {
   const btn = $("clear-all");
   if (sessions.length === 0) return;
   if (!confirmClear) {
-    confirmClear = true;
-    btn.textContent = "Yakin hapus?";
+    confirmClear = true; btn.textContent = "Yakin hapus?";
     setTimeout(() => { confirmClear = false; btn.textContent = "Hapus semua"; }, 3000);
     return;
   }
-  confirmClear = false;
-  btn.textContent = "Hapus semua";
-  sessions = [];
-  currentId = null;
-  riwayat = [];
-  showWelcome();
-  saveSessions();
-  renderHistory();
+  confirmClear = false; btn.textContent = "Hapus semua";
+  sessions.forEach((s) => dropMedia(s.messages));
+  sessions = []; currentId = null; riwayat = [];
+  showWelcome(); saveSessions(); renderHistory();
 });
 
 /* ===== Pesan error ramah ===== */
-function friendlyError(err) {
+function friendlyError(err, mode) {
   const s = String(err);
+  if (mode === "video" && /billing|paid|permission|403|quota|429|not supported|not available|exceeded/i.test(s))
+    return "Pembuatan video biasanya butuh API key dari akun berbayar (billing aktif) dan kuotanya terbatas. Detail: " + s;
   if (/quota|429|rate.?limit|exceeded/i.test(s)) return "Kuota API habis atau terlalu banyak permintaan. Coba lagi beberapa saat lagi.";
-  if (/api key|api_key|permission|unauthenticated|403|401/i.test(s)) return "API key tidak valid atau tidak punya izin. Periksa api-key.txt, lalu build ulang.";
+  if (/api key|api_key|permission|unauthenticated|403|401/i.test(s)) return "API key tidak valid atau tidak punya izin. Periksa kuncinya, lalu coba lagi.";
   if (/belum dipasang/i.test(s)) return s;
   if (/gagal terhubung|dns|network|connect|timed out/i.test(s)) return "Tidak dapat terhubung ke internet. Periksa koneksi Anda.";
-  if (/not found|404|model/i.test(s)) return "Model tidak ditemukan. Periksa nilai MODEL di src/main.js.";
+  if (/not found|404|model/i.test(s)) return "Model tidak ditemukan. Periksa nilai MODELS di src/main.js. Detail: " + s;
   return s;
+}
+
+/* ===== Lampiran ===== */
+const TEXT_EXT = /\.(txt|md|csv|json|html|xml|js|ts|py|css|log|yml|yaml|java|c|cpp|rs|go)$/i;
+
+async function shrinkImage(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const sc = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    if (sc === 1 && file.size < 1.5e6) return file;
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.88));
+    return blob ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+  } catch { return file; }
+}
+
+async function handleFiles(fileList) {
+  for (const f of [...fileList]) {
+    let mime = f.type, kind;
+    if (mime.startsWith("image/")) kind = "image";
+    else if (mime.startsWith("video/")) kind = "video";
+    else if (mime.startsWith("audio/")) kind = "audio";
+    else if (mime === "application/pdf") kind = "file";
+    else if (mime.startsWith("text/") || TEXT_EXT.test(f.name)) { kind = "file"; mime = "text/plain"; }
+    else { toast(`Format "${f.name}" belum didukung. Coba PDF, teks, CSV, gambar, video, atau audio.`); continue; }
+    const file = kind === "image" ? await shrinkImage(f) : f;
+    const total = pending.reduce((n, p) => n + p.blob.size, 0) + file.size;
+    if (file.size > MAX_FILE || total > MAX_FILE) { toast(`"${f.name}" terlalu besar. Batas total lampiran per pesan sekitar 18 MB.`); continue; }
+    pending.push({
+      id: uid(), name: f.name, mime: file.type || mime, kind, blob: file,
+      url: kind === "image" || kind === "video" ? URL.createObjectURL(file) : "",
+    });
+  }
+  renderChips();
+}
+$("file-media").addEventListener("change", (e) => { handleFiles(e.target.files); e.target.value = ""; });
+$("file-doc").addEventListener("change", (e) => { handleFiles(e.target.files); e.target.value = ""; });
+$("input").addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData ? e.clipboardData.files : [])];
+  if (files.length) { e.preventDefault(); handleFiles(files); }
+});
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files); });
+
+/* ===== Chip di composer (lampiran + mode aktif) ===== */
+function renderChips() {
+  const box = $("chips");
+  box.innerHTML = "";
+  const add = (cls, html, onRemove) => {
+    const c = document.createElement("span");
+    c.className = "chip " + cls; c.innerHTML = html;
+    if (onRemove) {
+      const x = document.createElement("button");
+      x.type = "button"; x.className = "chip-x"; x.setAttribute("aria-label", "Hapus"); x.innerHTML = icon("i-close");
+      x.addEventListener("click", onRemove); c.appendChild(x);
+    }
+    box.appendChild(c);
+  };
+  pending.forEach((p) => {
+    const thumb = p.kind === "image" ? `<img src="${p.url}" alt="" />` : p.kind === "video" ? `<video src="${p.url}" muted></video>` : icon("i-file");
+    add("att", `${thumb}<span>${esc(p.name)}</span>`, () => { pending = pending.filter((x) => x !== p); renderChips(); });
+  });
+  if (createMode) add("mode", icon(createMode === "image" ? "i-sparkle" : "i-video") + (createMode === "image" ? "Buat gambar" : "Buat video"), () => { createMode = null; renderChips(); });
+  if (settings.pro) add("mode", icon("i-bolt") + "Pro", () => { settings.pro = false; saveSettings(); renderChips(); });
+  if (settings.search && !settings.pro) add("mode", icon("i-globe") + "Web", () => { settings.search = false; saveSettings(); renderChips(); });
+  if (settings.curhat) add("mode", icon("i-heart") + "Curhat", () => { settings.curhat = false; saveSettings(); renderChips(); });
+  box.hidden = box.children.length === 0;
+  $("input").placeholder =
+    createMode === "image" ? "Deskripsikan gambar yang kamu mau" :
+    createMode === "video" ? "Deskripsikan video yang kamu mau" :
+    settings.curhat ? "Ceritain aja, aku dengerin" : "Ceritain aja, atau tanya apa saja ke Azura";
+  updateMenuState();
+}
+
+/* ===== Menu + ===== */
+function menuOpen() { return !$("plus-menu").hidden; }
+function openMenu() { $("plus-menu").hidden = false; $("plus-btn").setAttribute("aria-expanded", "true"); $("plus-btn").classList.add("open"); updateMenuState(); }
+function closeMenu() { $("plus-menu").hidden = true; $("plus-btn").setAttribute("aria-expanded", "false"); $("plus-btn").classList.remove("open"); }
+function updateMenuState() {
+  document.querySelectorAll("#plus-menu [data-tog]").forEach((b) => {
+    const k = b.dataset.tog;
+    const on = k === "image" || k === "video" ? createMode === k : !!settings[k];
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-checked", String(on));
+  });
+}
+$("plus-btn").addEventListener("click", (e) => { e.stopPropagation(); menuOpen() ? closeMenu() : openMenu(); });
+document.addEventListener("click", (e) => { if (menuOpen() && !e.target.closest(".plus-wrap")) closeMenu(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeMenu(); closeSheet(); } });
+
+$("plus-menu").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const act = b.dataset.act;
+  const toggle = (k) => { settings[k] = !settings[k]; saveSettings(); renderChips(); };
+  if (act === "attach-media") { closeMenu(); $("file-media").click(); return; }
+  if (act === "attach-doc") { closeMenu(); $("file-doc").click(); return; }
+  if (act === "mode-image" || act === "mode-video") {
+    const m = act === "mode-image" ? "image" : "video";
+    createMode = createMode === m ? null : m; renderChips(); closeMenu(); $("input").focus(); return;
+  }
+  if (act === "tog-search") { toggle("search"); if (settings.pro) toast("Mode Pro sudah memakai pencarian web."); return; }
+  if (act === "tog-pro") { toggle("pro"); if (settings.pro) toast("Mode Pro aktif: lebih teliti & bersumber. Tidak ada AI yang 100% akurat, tetap cek info penting."); return; }
+  if (act === "tog-curhat") { toggle("curhat"); return; }
+  closeMenu();
+  if (act === "open-skills") openSheet("skills");
+  if (act === "open-plugins") openSheet("plugins");
+  if (act === "open-design") openSheet("design");
+});
+
+/* ===== Panel (skill, koneksi, plugin, desain) ===== */
+let sheetKind = null, sheetTab = "skill";
+const SHEET_TITLES = { skills: "Skill & AI lain", plugins: "Plugin", design: "Sistem desain" };
+
+function openSheet(kind) {
+  sheetKind = kind;
+  $("sheet-title").textContent = SHEET_TITLES[kind];
+  renderSheet();
+  $("sheet-backdrop").hidden = false; $("sheet").hidden = false;
+  requestAnimationFrame(() => { $("sheet-backdrop").classList.add("show"); $("sheet").classList.add("show"); });
+}
+function closeSheet() {
+  if ($("sheet").hidden) return;
+  $("sheet-backdrop").classList.remove("show"); $("sheet").classList.remove("show");
+  setTimeout(() => { $("sheet").hidden = true; $("sheet-backdrop").hidden = true; }, 300);
+  sheetKind = null;
+}
+$("sheet-close").addEventListener("click", closeSheet);
+$("sheet-backdrop").addEventListener("click", closeSheet);
+
+const sw = (on, act, id = "") => `<button type="button" class="switch${on ? " on" : ""}" role="switch" aria-checked="${on}" data-act="${act}" data-id="${escA(id)}"><i></i></button>`;
+
+function renderSheet() {
+  const body = $("sheet-body");
+  const keepScroll = body.scrollTop;
+  body.innerHTML = sheetKind === "skills" ? skillsHTML() : sheetKind === "plugins" ? pluginsHTML() : designHTML();
+  body.scrollTop = keepScroll;
+}
+
+function skillsHTML() {
+  const tabs = `<div class="tabs"><button type="button" data-act="tab" data-tab="skill" class="${sheetTab === "skill" ? "on" : ""}">Skill</button><button type="button" data-act="tab" data-tab="conn" class="${sheetTab === "conn" ? "on" : ""}">AI lain</button></div>`;
+  if (sheetTab === "conn") {
+    const rows = settings.conns.map((c) => `
+      <div class="row"><div class="row-main"><b>@${esc(slug(c.name))}</b><small>${esc(c.name)} · ${esc(c.url)}${c.model ? " · " + esc(c.model) : ""}</small></div>
+      <button type="button" class="btn-mini" data-act="conn-test" data-id="${escA(c.id)}">Tes</button>
+      <button type="button" class="btn-mini danger" data-act="conn-del" data-id="${escA(c.id)}">Hapus</button></div>`).join("");
+    return tabs + `
+      <p class="sheet-note">Hubungkan AI lain yang kompatibel dengan format OpenAI (OpenAI, OpenRouter, Groq, Ollama di komputermu, dan sejenisnya). Di chat, panggil dengan <code>@nama pertanyaanmu</code>. Kunci API disimpan di perangkat ini saja, tanpa enkripsi.</p>
+      <h3>Terhubung</h3>${rows || '<p class="empty">Belum ada AI lain yang terhubung.</p>'}
+      <h3>Tambah koneksi</h3>
+      <div class="form">
+        <input id="c-name" placeholder="Nama (mis. Groq)" maxlength="30" />
+        <input id="c-url" placeholder="Alamat dasar API (https://…/v1)" />
+        <div class="preset-row"><button type="button" class="btn-mini" data-act="preset" data-url="https://api.openai.com/v1">OpenAI</button><button type="button" class="btn-mini" data-act="preset" data-url="https://openrouter.ai/api/v1">OpenRouter</button><button type="button" class="btn-mini" data-act="preset" data-url="https://api.groq.com/openai/v1">Groq</button><button type="button" class="btn-mini" data-act="preset" data-url="http://localhost:11434/v1">Ollama lokal</button></div>
+        <input id="c-key" type="password" placeholder="Kunci API (kosongkan bila lokal)" autocomplete="off" />
+        <input id="c-model" placeholder="Nama model (wajib, sesuai penyedia)" />
+        <button type="button" class="btn-primary" data-act="conn-add">Simpan koneksi</button>
+      </div>`;
+  }
+  const inst = settings.skills.map((s) => `
+    <div class="row"><span class="row-emoji">${esc(s.emoji || "✨")}</span><div class="row-main"><b>${esc(s.name)}</b><small>${esc((s.prompt || "").slice(0, 80))}${(s.prompt || "").length > 80 ? "…" : ""}</small></div>
+    ${sw(s.on !== false, "skill-toggle", s.id)}<button type="button" class="btn-mini danger" data-act="skill-del" data-id="${escA(s.id)}">Hapus</button></div>`).join("");
+  const have = new Set(settings.skills.map((s) => s.key).filter(Boolean));
+  const lib = SKILL_LIBRARY.map((s) => `
+    <div class="row"><span class="row-emoji">${s.emoji}</span><div class="row-main"><b>${esc(s.name)}</b><small>${esc(s.desc)}</small></div>
+    <button type="button" class="btn-mini" data-act="skill-install" data-key="${s.key}" ${have.has(s.key) ? "disabled" : ""}>${have.has(s.key) ? "Terpasang" : "Pasang"}</button></div>`).join("");
+  return tabs + `
+    <p class="sheet-note">Skill adalah keahlian tambahan buat Azura. Skill yang aktif otomatis dipakai di semua percakapan.</p>
+    <h3>Terpasang</h3>${inst || '<p class="empty">Belum ada skill terpasang.</p>'}
+    <h3>Pustaka</h3>${lib}
+    <h3>Buat skill sendiri</h3>
+    <div class="form">
+      <div class="two"><input id="s-emoji" placeholder="Emoji" maxlength="4" /><input id="s-name" placeholder="Nama skill" maxlength="30" /></div>
+      <textarea id="s-prompt" rows="3" placeholder="Instruksi: kapan dan bagaimana skill ini dipakai"></textarea>
+      <button type="button" class="btn-primary" data-act="skill-add">Simpan skill</button>
+    </div>
+    <h3>Impor / ekspor</h3>
+    <div class="form">
+      <textarea id="s-json" rows="3" placeholder='Tempel JSON skill di sini: [{"name":"…","prompt":"…"}]'></textarea>
+      <div class="two"><button type="button" class="btn-mini" data-act="skill-export">Ekspor &amp; salin</button><button type="button" class="btn-mini" data-act="skill-import">Impor</button></div>
+    </div>`;
+}
+
+function pluginsHTML() {
+  const hooks = settings.plugins.hooks.map((h) => `
+    <div class="row"><div class="row-main"><b>/${esc(h.name)}</b><small>${esc(h.desc || h.url)}</small></div>
+    <button type="button" class="btn-mini danger" data-act="hook-del" data-id="${escA(h.id)}">Hapus</button></div>`).join("");
+  return `
+    <p class="sheet-note">Plugin menambah kemampuan Azura. Yang bawaan berjalan di sisi Gemini; plugin webhook menghubungkan Azura ke aplikasi lain.</p>
+    <h3>Bawaan</h3>
+    <div class="row"><span class="row-emoji">🔗</span><div class="row-main"><b>Baca tautan</b><small>Azura membaca isi halaman dari link yang kamu tempel</small></div>${sw(settings.plugins.url, "plug-url")}</div>
+    <div class="row"><span class="row-emoji">🧮</span><div class="row-main"><b>Eksekusi kode</b><small>Menghitung dengan kode supaya angkanya tepat (otomatis aktif di Mode Pro)</small></div>${sw(settings.plugins.code, "plug-code")}</div>
+    <h3>Webhook (aplikasi lain)</h3>
+    <p class="sheet-note">Cocok untuk n8n, Make, Zapier, atau server buatanmu. Di chat ketik <code>/nama teksmu</code>; Azura mengirim <code>{"text","history"}</code> ke alamat itu dan menampilkan balasannya (field <code>text</code>, <code>reply</code>, atau <code>message</code>).</p>
+    ${hooks || '<p class="empty">Belum ada webhook.</p>'}
+    <div class="form">
+      <input id="h-name" placeholder="Nama perintah (mis. catat)" maxlength="20" />
+      <input id="h-url" placeholder="Alamat webhook (https://…)" />
+      <input id="h-desc" placeholder="Deskripsi singkat (opsional)" maxlength="80" />
+      <button type="button" class="btn-primary" data-act="hook-add">Simpan webhook</button>
+    </div>`;
+}
+
+function designHTML() {
+  const d = settings.design;
+  const chips = (obj, cur, act) => Object.entries(obj).map(([k, v]) => `<button type="button" class="opt${cur === k ? " on" : ""}" data-act="${act}" data-v="${k}">${esc(v.n)}</button>`).join("");
+  const swatches = Object.entries(ACCENTS).map(([k, v]) => `<button type="button" class="swatch${d.accent === k ? " on" : ""}" data-act="d-accent" data-v="${k}" style="background:linear-gradient(135deg,${v.a},${v.b})" aria-label="${esc(v.n)}" title="${esc(v.n)}"></button>`).join("");
+  const sizes = [[14, "Kecil"], [15, "Normal"], [17, "Besar"]].map(([n, l]) => `<button type="button" class="opt${d.size === n ? " on" : ""}" data-act="d-size" data-v="${n}">${l}</button>`).join("");
+  const radii = [[0.5, "Tajam"], [1, "Normal"], [1.35, "Bulat"]].map(([n, l]) => `<button type="button" class="opt${d.radius === n ? " on" : ""}" data-act="d-radius" data-v="${n}">${l}</button>`).join("");
+  return `
+    <p class="sheet-note">Atur tampilan Azura. Perubahan langsung terlihat dan tersimpan otomatis.</p>
+    <h3>Warna aksen</h3><div class="swatches">${swatches}</div>
+    <h3>Font</h3><div class="opts">${chips(FONTS, d.font, "d-font")}</div>
+    <h3>Ukuran teks</h3><div class="opts">${sizes}</div>
+    <h3>Sudut</h3><div class="opts">${radii}</div>
+    <h3>Blur kaca <small>${d.blur}px</small></h3><input id="d-blur" type="range" min="4" max="40" step="2" value="${d.blur}" />
+    <div class="row"><div class="row-main"><b>Animasi</b><small>Matikan agar lebih hemat baterai atau tenang di mata</small></div>${sw(d.motion, "d-motion")}</div>
+    <button type="button" class="btn-mini" data-act="d-reset" style="margin-top:14px">Kembalikan ke bawaan</button>`;
+}
+
+$("sheet-body").addEventListener("input", (e) => {
+  if (e.target.id === "d-blur") {
+    settings.design.blur = Number(e.target.value); saveSettings(); applyDesign();
+    const sm = e.target.previousElementSibling && e.target.previousElementSibling.querySelector("small");
+    if (sm) sm.textContent = settings.design.blur + "px";
+  }
+});
+
+$("sheet-body").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const act = b.dataset.act, id = b.dataset.id, v = b.dataset.v;
+  const val = (i) => ($(i) ? $(i).value.trim() : "");
+  const redo = () => { saveSettings(); renderSheet(); };
+  const d = settings.design;
+
+  if (act === "tab") { sheetTab = b.dataset.tab; renderSheet(); return; }
+
+  // Skill
+  if (act === "skill-toggle") { const s = settings.skills.find((x) => x.id === id); if (s) s.on = s.on === false; redo(); return; }
+  if (act === "skill-del") { settings.skills = settings.skills.filter((x) => x.id !== id); redo(); return; }
+  if (act === "skill-install") {
+    const lib = SKILL_LIBRARY.find((x) => x.key === b.dataset.key);
+    if (lib && !settings.skills.some((x) => x.key === lib.key)) settings.skills.push({ id: uid(), key: lib.key, emoji: lib.emoji, name: lib.name, prompt: lib.prompt, on: true });
+    redo(); toast(`Skill "${lib.name}" terpasang`); return;
+  }
+  if (act === "skill-add") {
+    const name = val("s-name"), prompt = val("s-prompt");
+    if (!name || !prompt) { toast("Isi nama dan instruksi skill dulu."); return; }
+    settings.skills.push({ id: uid(), emoji: val("s-emoji") || "✨", name, prompt: prompt.slice(0, 1500), on: true });
+    redo(); toast("Skill disimpan"); return;
+  }
+  if (act === "skill-export") {
+    const json = JSON.stringify(settings.skills.map(({ emoji, name, prompt }) => ({ emoji, name, prompt })), null, 2);
+    $("s-json").value = json; toast((await copyText(json)) ? "JSON skill disalin" : "Gagal menyalin"); return;
+  }
+  if (act === "skill-import") {
+    try {
+      const arr = JSON.parse(val("s-json"));
+      if (!Array.isArray(arr)) throw new Error();
+      let n = 0;
+      for (const s of arr.slice(0, 30)) {
+        if (s && typeof s.name === "string" && typeof s.prompt === "string" && s.name.trim() && s.prompt.trim()) {
+          settings.skills.push({ id: uid(), emoji: String(s.emoji || "✨").slice(0, 4), name: s.name.trim().slice(0, 30), prompt: s.prompt.trim().slice(0, 1500), on: true }); n++;
+        }
+      }
+      redo(); toast(n ? `${n} skill diimpor` : "Tidak ada skill valid di JSON itu.");
+    } catch { toast("JSON tidak valid."); }
+    return;
+  }
+
+  // Koneksi AI lain
+  if (act === "preset") { $("c-url").value = b.dataset.url; if (!$("c-name").value) $("c-name").value = b.textContent.trim(); return; }
+  if (act === "conn-add") {
+    const name = val("c-name"), url = val("c-url").replace(/\/+$/, ""), model = val("c-model");
+    if (!name || !url || !model) { toast("Nama, alamat API, dan model wajib diisi."); return; }
+    if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)/.test(url)) { toast("Alamat harus https:// (http:// hanya untuk localhost)."); return; }
+    settings.conns.push({ id: uid(), name, url, key: val("c-key"), model });
+    redo(); toast(`Koneksi siap. Pakai @${slug(name)} di chat.`); return;
+  }
+  if (act === "conn-del") { settings.conns = settings.conns.filter((x) => x.id !== id); redo(); return; }
+  if (act === "conn-test") {
+    const c = settings.conns.find((x) => x.id === id);
+    if (!c) return;
+    b.disabled = true; b.textContent = "…";
+    try { await callConn(c, [{ role: "user", content: "Balas satu kata saja: halo" }]); toast(`${c.name}: koneksi berhasil`); }
+    catch (err) { toast(`${c.name}: ${friendlyError(err)}`); }
+    b.disabled = false; b.textContent = "Tes"; return;
+  }
+
+  // Plugin
+  if (act === "plug-url") { settings.plugins.url = !settings.plugins.url; redo(); return; }
+  if (act === "plug-code") { settings.plugins.code = !settings.plugins.code; redo(); return; }
+  if (act === "hook-add") {
+    const name = slug(val("h-name")), url = val("h-url"), desc = val("h-desc");
+    if (!name || !url) { toast("Nama perintah dan alamat webhook wajib diisi."); return; }
+    if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)/.test(url)) { toast("Alamat harus https:// (http:// hanya untuk localhost)."); return; }
+    settings.plugins.hooks.push({ id: uid(), name, url, desc });
+    redo(); toast(`Webhook siap. Ketik /${name} di chat.`); return;
+  }
+  if (act === "hook-del") { settings.plugins.hooks = settings.plugins.hooks.filter((x) => x.id !== id); redo(); return; }
+
+  // Desain
+  if (act === "d-accent") d.accent = v;
+  else if (act === "d-font") d.font = v;
+  else if (act === "d-size") d.size = Number(v);
+  else if (act === "d-radius") d.radius = Number(v);
+  else if (act === "d-motion") d.motion = !d.motion;
+  else if (act === "d-reset") settings.design = { ...DEFAULT_SETTINGS.design };
+  else return;
+  saveSettings(); applyDesign(); renderSheet();
+});
+
+/* ===== Mesin AI ===== */
+function buildSystem() {
+  let s = PERSONA;
+  if (settings.curhat) s += CURHAT_ON;
+  if (settings.pro) s += PRO_RULES;
+  const active = settings.skills.filter((k) => k.on !== false);
+  if (active.length) s += "\n\nSKILL AKTIF (pakai bila relevan):\n" + active.map((k) => `- ${k.name}: ${k.prompt}`).join("\n");
+  return s + MOOD_RULE;
+}
+
+async function buildContents() {
+  const withAtt = riwayat.map((m, i) => i).filter((i) => riwayat[i].role === "user" && (riwayat[i].media || []).length).slice(-2);
+  const last = riwayat.length - 1;
+  const out = [];
+  for (let i = 0; i < riwayat.length; i++) {
+    const m = riwayat[i], parts = [];
+    for (const a of m.media || []) {
+      if (a.gen) continue;
+      if (withAtt.includes(i) && (a.kind !== "video" || i === last)) {
+        const blob = await mediaGet(a.id);
+        if (blob) { parts.push({ inlineData: { mimeType: a.mime, data: await toB64(blob) } }); continue; }
+      }
+      parts.push({ text: `[lampiran sebelumnya: ${a.name}]` });
+    }
+    let text = m.text || "";
+    if (m.role === "model") {
+      if (m.label) text = `[dijawab oleh ${m.label}] ${text}`;
+      if ((m.media || []).some((a) => a.gen)) text += (text ? " " : "") + "[Azura membuat gambar/video]";
+    }
+    parts.push({ text: text || "(lihat lampiran)" });
+    out.push({ role: m.role, parts });
+  }
+  return out;
+}
+
+const FATAL = /quota|429|rate.?limit|api key|api_key|permission|unauthenticated|401|403|terhubung|belum dipasang|not found|404/i;
+
+async function generate(model, body, optional) {
+  const hasT = (name) => optional.filter((t) => t[name]);
+  const tiers = [optional, optional.filter((t) => !t.code_execution), hasT("google_search"), []];
+  const seen = new Set();
+  let lastErr;
+  for (const tools of tiers) {
+    const key = JSON.stringify(tools);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    try {
+      return await invoke("gemini_post", { path: `models/${model}:generateContent`, body: tools.length ? { ...body, tools } : body });
+    } catch (err) {
+      lastErr = err;
+      if (FATAL.test(String(err))) throw err;
+    }
+  }
+  throw lastErr;
+}
+
+function readParts(v) {
+  const cand = v.candidates && v.candidates[0];
+  const parts = (cand && cand.content && cand.content.parts) || [];
+  let text = "";
+  for (const p of parts) {
+    if (p.thought) continue;
+    if (p.text) text += p.text;
+    else if (p.executableCode) text += `\n\n\`\`\`${(p.executableCode.language || "python").toLowerCase().replace("language_unspecified", "python")}\n${p.executableCode.code}\n\`\`\`\n\n`;
+    else if (p.codeExecutionResult && p.codeExecutionResult.output) text += `\n\n**Hasil hitung:**\n\`\`\`\n${String(p.codeExecutionResult.output).trim()}\n\`\`\`\n\n`;
+  }
+  return { cand, parts, text };
+}
+
+async function doChat(tunggu) {
+  const pro = settings.pro;
+  const model = pro ? MODELS.pro : MODELS.chat;
+  const tools = [];
+  const web = settings.search || pro;
+  if (web) tools.push({ google_search: {} });
+  if (settings.plugins.url) tools.push({ url_context: {} });
+  if (settings.plugins.code || pro) tools.push({ code_execution: {} });
+  setStatus(tunggu, pro ? "Mikir teliti dulu…" : web ? "Nyari di web…" : "");
+  const body = { system_instruction: { parts: [{ text: buildSystem() }] }, contents: await buildContents() };
+  const v = await generate(model, body, tools);
+  const { cand, text } = readParts(v);
+  if (!text.trim()) {
+    if (v.promptFeedback && v.promptFeedback.blockReason) throw new Error("Pesan diblokir filter keamanan.");
+    throw new Error("Respons kosong (mungkin diblokir filter keamanan).");
+  }
+  const { text: clean, mood } = parseMood(text);
+  const gm = cand && cand.groundingMetadata;
+  const seen = new Set(), sources = [];
+  ((gm && gm.groundingChunks) || []).forEach((c) => {
+    if (c.web && c.web.uri && !seen.has(c.web.title || c.web.uri)) { seen.add(c.web.title || c.web.uri); sources.push({ title: c.web.title || "sumber", uri: c.web.uri }); }
+  });
+  return { role: "model", text: clean, mood: mood || "santai", sources, queries: (gm && gm.webSearchQueries) || [] };
+}
+
+async function doImage(um, tunggu) {
+  setStatus(tunggu, "Lagi gambar…");
+  const parts = [];
+  for (const a of um.media || []) {
+    if (a.kind !== "image") continue;
+    const b = await mediaGet(a.id);
+    if (b) parts.push({ inlineData: { mimeType: a.mime, data: await toB64(b) } });
+  }
+  parts.push({ text: um.text || "Buat gambar yang indah dan menarik." });
+  const v = await invoke("gemini_post", {
+    path: `models/${MODELS.image}:generateContent`,
+    body: { contents: [{ role: "user", parts }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } },
+  });
+  const rp = (v.candidates && v.candidates[0] && v.candidates[0].content && v.candidates[0].content.parts) || [];
+  let caption = "";
+  const media = [];
+  for (const p of rp) {
+    if (p.thought) continue;
+    if (p.text) caption += p.text;
+    const inl = p.inlineData || p.inline_data;
+    if (inl && inl.data) {
+      const mime = inl.mimeType || inl.mime_type || "image/png";
+      const id = uid();
+      await mediaPut(id, fromB64(inl.data, mime));
+      media.push({ id, name: "gambar-azura." + (mime.split("/")[1] || "png"), mime, kind: "image", gen: true });
+    }
+  }
+  if (!media.length) throw new Error(caption.trim() || "Gambar tidak dihasilkan (mungkin diblokir filter keamanan). Coba ubah deskripsinya.");
+  const { text, mood } = parseMood(caption);
+  return { role: "model", text: text || "Nih hasilnya! ✨ Mau aku ubah bagian tertentu?", mood: mood || "bangga", media };
+}
+
+function findUri(o) {
+  if (!o || typeof o !== "object") return null;
+  for (const k of Object.keys(o)) {
+    const x = o[k];
+    if (typeof x === "string" && k === "uri" && x.startsWith("https://generativelanguage.googleapis.com/")) return x;
+    const r = findUri(x);
+    if (r) return r;
+  }
+  return null;
+}
+
+async function doVideo(um, tunggu) {
+  const inst = { prompt: um.text || "Video sinematik yang indah." };
+  const img = (um.media || []).find((a) => a.kind === "image");
+  if (img) {
+    const b = await mediaGet(img.id);
+    if (b) inst.image = { bytesBase64Encoded: await toB64(b), mimeType: img.mime };
+  }
+  setStatus(tunggu, "Mengirim permintaan video…");
+  const op = await invoke("gemini_post", {
+    path: `models/${MODELS.video}:predictLongRunning`,
+    body: { instances: [inst], parameters: { aspectRatio: "16:9" } },
+  });
+  if (!op.name) throw new Error("Server tidak mengembalikan ID tugas video.");
+  const t0 = Date.now();
+  let res;
+  while (true) {
+    await new Promise((r) => setTimeout(r, 8000));
+    const secs = Math.round((Date.now() - t0) / 1000);
+    setStatus(tunggu, `Lagi render video… ${secs} dtk (biasanya 1-3 menit)`);
+    res = await invoke("gemini_get", { path: op.name });
+    if (res.done) break;
+    if (secs > 600) throw new Error("Pembuatan video terlalu lama (lebih dari 10 menit). Coba lagi nanti.");
+  }
+  if (res.error) throw new Error(res.error.message || "Pembuatan video gagal.");
+  const uri = findUri(res.response || res);
+  if (!uri) throw new Error("Video tidak dihasilkan (mungkin diblokir filter keamanan). Coba ubah deskripsinya.");
+  setStatus(tunggu, "Mengunduh video…");
+  const b64 = await invoke("gemini_download", { uri });
+  const id = uid();
+  await mediaPut(id, fromB64(b64, "video/mp4"));
+  return { role: "model", text: "Videonya udah jadi! 🎬 Cek di bawah ya.", mood: "bangga", media: [{ id, name: "video-azura.mp4", mime: "video/mp4", kind: "video", gen: true }] };
+}
+
+async function callConn(c, messages) {
+  const headers = { "Content-Type": "application/json" };
+  if (c.key) headers.Authorization = "Bearer " + c.key;
+  const v = await invoke("http_post", { url: c.url + "/chat/completions", headers, body: { model: c.model, messages } });
+  const t = v.choices && v.choices[0] && v.choices[0].message && v.choices[0].message.content;
+  if (!t) throw new Error("AI lain tidak mengembalikan jawaban.");
+  return String(t);
+}
+
+async function doConn(c, text, um) {
+  const hist = riwayat.slice(-11, -1).filter((m) => m.text).map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: m.text }));
+  const jawab = await callConn(c, [
+    { role: "system", content: "Jawab dalam bahasa yang dipakai pengguna, jelas dan ringkas." },
+    ...hist, { role: "user", content: text },
+  ]);
+  const note = (um.media || []).length ? "\n\n_(Lampiran tidak dikirim ke AI lain.)_" : "";
+  return { role: "model", text: jawab + note, mood: "santai", label: c.name };
+}
+
+async function doHook(h, text) {
+  const history = riwayat.slice(-7, -1).filter((m) => m.text).map((m) => ({ role: m.role, text: m.text }));
+  const v = await invoke("http_post", { url: h.url, headers: { "Content-Type": "application/json" }, body: { text, history, source: "azura-ai", command: h.name } });
+  let out = v.text ?? v.reply ?? v.message ?? v.output ?? (typeof v === "string" ? v : null);
+  if (out == null) out = "```json\n" + JSON.stringify(v, null, 2).slice(0, 4000) + "\n```";
+  return { role: "model", text: String(out), mood: "santai", label: "/" + h.name };
 }
 
 /* ===== Input & kirim ===== */
@@ -423,37 +1170,76 @@ function resizeInput() {
   el.style.height = "auto";
   el.style.height = Math.min(el.scrollHeight, 160) + "px";
 }
-$("input").addEventListener("input", resizeInput);
+$("input").addEventListener("input", () => { resizeInput(); updateMention(); });
+
+function updateMention() {
+  const pop = $("mention-pop"), v = $("input").value;
+  let items = [];
+  const m = v.match(/^([@/])([\w-]*)$/);
+  if (m) {
+    const q = m[2].toLowerCase();
+    items = m[1] === "@"
+      ? settings.conns.filter((c) => slug(c.name).startsWith(q)).map((c) => ({ t: "@" + slug(c.name), s: c.name }))
+      : settings.plugins.hooks.filter((h) => h.name.startsWith(q)).map((h) => ({ t: "/" + h.name, s: h.desc || "Webhook" }));
+  }
+  if (!items.length) { pop.hidden = true; return; }
+  pop.innerHTML = items.map((i) => `<button type="button" data-t="${escA(i.t)}"><b>${esc(i.t)}</b><small>${esc(i.s)}</small></button>`).join("");
+  pop.hidden = false;
+}
+$("mention-pop").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-t]");
+  if (!b) return;
+  $("input").value = b.dataset.t + " "; $("mention-pop").hidden = true; $("input").focus(); resizeInput();
+});
+
+function setBusyUI(on) { $("kirim").disabled = on; $("plus-btn").disabled = on; }
 
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const teks = $("input").value.trim();
-  if (!teks || busy) return;
+  if ((!teks && !pending.length) || busy) return;
 
-  busy = true;
-  $("input").value = "";
-  resizeInput();
-  addUser(teks);
-  riwayat.push({ role: "user", text: teks });
-  const tunggu = addModel(true);
-  $("kirim").disabled = true;
+  busy = true; setBusyUI(true); closeMenu(); $("mention-pop").hidden = true;
+  const atts = pending; pending = [];
+  const mode = createMode; createMode = null;
+  $("input").value = ""; resizeInput(); renderChips();
+
+  const media = [];
+  for (const a of atts) { await mediaPut(a.id, a.blob); media.push({ id: a.id, name: a.name, mime: a.mime, kind: a.kind }); }
+  const um = { role: "user", text: teks, media };
+  const uEl = addUser(um);
+  riwayat.push(um);
+  const status = mode === "image" ? "Lagi gambar…" : mode === "video" ? "Menyiapkan video…" : "";
+  const tunggu = addModel(true, status);
+  setMood("mikir");
 
   try {
-    const jawab = await invoke("tanya_ai", {
-      model: MODEL,
-      system: SYSTEM,
-      pesan: riwayat,
-    });
-    riwayat.push({ role: "model", text: jawab });
-    fillModel(tunggu, jawab);
+    let reply;
+    const mention = !mode && teks.match(/^@([\w-]+)\s+([\s\S]+)/);
+    const conn = mention && settings.conns.find((c) => slug(c.name) === mention[1].toLowerCase());
+    const hm = !mode && teks.match(/^\/([\w-]+)(?:\s+([\s\S]*))?$/);
+    const hook = hm && settings.plugins.hooks.find((h) => h.name === hm[1].toLowerCase());
+    if (mode === "image") reply = await doImage(um, tunggu);
+    else if (mode === "video") reply = await doVideo(um, tunggu);
+    else if (conn) { setStatus(tunggu, `Nanya ke ${conn.name}…`); reply = await doConn(conn, mention[2], um); }
+    else if (hook) { setStatus(tunggu, `Menjalankan /${hook.name}…`); reply = await doHook(hook, hm[2] || ""); }
+    else reply = await doChat(tunggu);
+
+    riwayat.push(reply);
+    fillModel(tunggu, reply);
+    setMood(reply.mood);
     syncCurrentSession();
   } catch (err) {
     riwayat.pop();
     tunggu.closest(".msg").remove();
-    addError(friendlyError(err));
+    uEl.remove();
+    $("input").value = teks; resizeInput();
+    pending = atts.concat(pending);
+    createMode = mode; renderChips();
+    setMood("kaget");
+    addError(friendlyError(err, mode));
   } finally {
-    busy = false;
-    $("kirim").disabled = false;
+    busy = false; setBusyUI(false);
     scrollToBottom();
     $("input").focus();
   }
@@ -469,6 +1255,8 @@ $("reset").addEventListener("click", startNewChat);
 $("new-chat-side").addEventListener("click", startNewChat);
 
 (function init() {
+  setMood("santai");
+  renderChips();
   let last = "";
   try { last = localStorage.getItem("azura_current") || ""; } catch {}
   if (last && sessions.some((s) => s.id === last)) loadSession(last);

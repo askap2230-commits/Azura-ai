@@ -1,71 +1,135 @@
-use serde::Deserialize;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 
 const API_KEY: &str = env!("GEMINI_API_KEY");
+const BASE: &str = "https://generativelanguage.googleapis.com/v1beta/";
 
-#[derive(Deserialize)]
-struct Pesan {
-    role: String,
-    text: String,
-}
-
-#[tauri::command]
-async fn tanya_ai(
-    model: String,
-    system: String,
-    pesan: Vec<Pesan>,
-) -> Result<String, String> {
+fn cek_key() -> Result<(), String> {
     if API_KEY.is_empty() || API_KEY.starts_with("ISI_") {
         return Err("API key belum dipasang. Isi file api-key.txt lalu jalankan ulang.".into());
     }
-    let contents: Vec<Value> = pesan
-        .iter()
-        .map(|m| json!({ "role": m.role, "parts": [{ "text": m.text }] }))
-        .collect();
+    Ok(())
+}
 
-    let body = json!({
-        "system_instruction": { "parts": [{ "text": system }] },
-        "contents": contents
-    });
+fn pesan_error(v: &Value) -> String {
+    v["error"]["message"]
+        .as_str()
+        .unwrap_or("Terjadi kesalahan dari server.")
+        .to_string()
+}
 
-    let url = format!(
-        "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
-        model.trim()
-    );
+/// POST ke Gemini API. `path` contoh: "models/gemini-3.5-flash-lite:generateContent".
+/// API key tetap di sisi Rust, tidak pernah sampai ke JavaScript.
+#[tauri::command]
+async fn gemini_post(path: String, body: Value) -> Result<Value, String> {
+    cek_key()?;
+    if path.contains("..") || path.starts_with('/') {
+        return Err("Path tidak valid.".into());
+    }
     let res = reqwest::Client::new()
-        .post(url)
+        .post(format!("{BASE}{path}"))
         .header("x-goog-api-key", API_KEY)
         .json(&body)
         .send()
         .await
         .map_err(|e| format!("Gagal terhubung: {e}"))?;
-
     let status = res.status();
     let v: Value = res.json().await.map_err(|e| format!("Respons tidak valid: {e}"))?;
-
     if !status.is_success() {
-        return Err(v["error"]["message"]
+        return Err(pesan_error(&v));
+    }
+    Ok(v)
+}
+
+/// GET status operasi (dipakai untuk polling pembuatan video).
+#[tauri::command]
+async fn gemini_get(path: String) -> Result<Value, String> {
+    cek_key()?;
+    if path.contains("..") || path.starts_with('/') {
+        return Err("Path tidak valid.".into());
+    }
+    let res = reqwest::Client::new()
+        .get(format!("{BASE}{path}"))
+        .header("x-goog-api-key", API_KEY)
+        .send()
+        .await
+        .map_err(|e| format!("Gagal terhubung: {e}"))?;
+    let status = res.status();
+    let v: Value = res.json().await.map_err(|e| format!("Respons tidak valid: {e}"))?;
+    if !status.is_success() {
+        return Err(pesan_error(&v));
+    }
+    Ok(v)
+}
+
+/// Unduh video hasil Veo sebagai base64. Hanya host Google yang boleh,
+/// supaya API key tidak bocor ke alamat lain.
+#[tauri::command]
+async fn gemini_download(uri: String) -> Result<String, String> {
+    cek_key()?;
+    if !uri.starts_with("https://generativelanguage.googleapis.com/") {
+        return Err("Alamat unduhan tidak diizinkan.".into());
+    }
+    let res = reqwest::Client::new()
+        .get(&uri)
+        .header("x-goog-api-key", API_KEY)
+        .send()
+        .await
+        .map_err(|e| format!("Gagal terhubung: {e}"))?;
+    if !res.status().is_success() {
+        return Err(format!("Gagal mengunduh video ({}).", res.status()));
+    }
+    let bytes = res.bytes().await.map_err(|e| format!("Gagal membaca video: {e}"))?;
+    Ok(STANDARD.encode(bytes))
+}
+
+/// POST JSON ke layanan lain (AI kompatibel OpenAI, atau webhook aplikasi lain).
+/// Hanya https, atau http untuk alamat lokal (mis. Ollama di komputer sendiri).
+#[tauri::command]
+async fn http_post(
+    url: String,
+    headers: HashMap<String, String>,
+    body: Value,
+) -> Result<Value, String> {
+    let lokal = ["http://localhost", "http://127.0.0.1", "http://10.0.2.2"]
+        .iter()
+        .any(|p| url.starts_with(p));
+    if !url.starts_with("https://") && !lokal {
+        return Err("Alamat harus diawali https:// (http:// hanya untuk localhost).".into());
+    }
+    let mut req = reqwest::Client::new().post(&url).json(&body);
+    for (k, v) in headers {
+        req = req.header(k, v);
+    }
+    let res = req
+        .send()
+        .await
+        .map_err(|e| format!("Gagal terhubung: {e}"))?;
+    let status = res.status();
+    let teks = res.text().await.map_err(|e| format!("Respons tidak valid: {e}"))?;
+    let v: Value = serde_json::from_str(&teks).unwrap_or_else(|_| json!({ "text": teks }));
+    if !status.is_success() {
+        let m = v["error"]["message"]
             .as_str()
-            .unwrap_or("Terjadi kesalahan dari server.")
-            .to_string());
+            .or_else(|| v["error"].as_str())
+            .or_else(|| v["message"].as_str())
+            .map(String::from)
+            .unwrap_or_else(|| format!("Server membalas status {status}."));
+        return Err(m);
     }
-
-    let teks = v["candidates"][0]["content"]["parts"]
-        .as_array()
-        .map(|p| p.iter().filter_map(|x| x["text"].as_str()).collect::<Vec<_>>().join(""))
-        .unwrap_or_default();
-
-    if teks.is_empty() {
-        Err("Respons kosong (mungkin diblokir filter keamanan).".into())
-    } else {
-        Ok(teks)
-    }
+    Ok(v)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![tanya_ai])
+        .invoke_handler(tauri::generate_handler![
+            gemini_post,
+            gemini_get,
+            gemini_download,
+            http_post
+        ])
         .run(tauri::generate_context!())
         .expect("gagal menjalankan aplikasi Tauri");
 }

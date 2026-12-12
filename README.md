@@ -1,4 +1,4 @@
-# Azura AI v0.5.0
+# Azura AI v0.7.0
 
 Asisten AI desktop & Android berbasis **Tauri v2** + **Gemini API**.
 
@@ -11,6 +11,25 @@ Asisten AI desktop & Android berbasis **Tauri v2** + **Gemini API**.
 - Riwayat percakapan tersimpan lokal (maks. 100): dikelompokkan per hari, bisa dicari, diubah namanya, dan dihapus
 - Percakapan terakhir dibuka otomatis saat aplikasi dijalankan lagi
 - Pesan error berbahasa Indonesia
+
+## Baru di v0.7.0: mode suara
+Ketuk ikon gelombang di samping tombol kirim (atau **+ → Mode suara**) lalu bicara. Azura mendeteksi saat kamu selesai bicara, menjawab dengan suara, lalu mendengarkan lagi. Ketuk bulatan untuk langsung mengirim atau menyela jawaban. Pilih suara (Kore, Puck, Aoede, Charon, Zephyr) dan bisukan mikrofon dari layar yang sama. Percakapan suara masuk ke riwayat chat.
+- Alur: rekam → Gemini memahami audio → Gemini TTS bersuara (cadangan: suara bawaan perangkat). Jeda per giliran sekitar 3-6 detik, bukan real-time penuh.
+- Nada suara mengikuti suasana hati Azura.
+- Gunakan headset atau volume rendah agar mikrofon tidak menangkap suara Azura sendiri.
+- Android: izin RECORD_AUDIO ditambahkan otomatis oleh workflow; macOS: lewat `src-tauri/Info.plist`.
+
+## Baru di v0.6.0
+Semua fitur ada di satu tombol **+** (kiri bawah kotak chat); tombol kirim pindah ke kanan.
+- **Lampiran**: foto, video, PDF, teks/CSV/kode, audio (tempel dengan Ctrl+V atau seret ke jendela juga bisa). Batas total ±18 MB per pesan.
+- **Buat gambar** (Nano Banana) dan **buat video** (Veo, butuh API key akun berbayar). Gambar bisa diedit lewat tombol "Ubah gambar ini".
+- **Pencarian web** (Google Search grounding) dengan daftar sumber.
+- **Mode Pro**: model lebih kuat + pencarian web + eksekusi kode + aturan verifikasi. Lebih teliti, **bukan jaminan 100% akurat**.
+- **Mode Curhat**: didengerin dulu, tanpa ceramah. Ada aturan keamanan untuk tanda krisis.
+- **Emosi Azura**: setiap jawaban membawa suasana hati (badge di avatar, chip di atas, warna latar ikut berubah).
+- **Skill**: pasang dari pustaka, buat sendiri, impor/ekspor JSON. **AI lain**: hubungkan layanan kompatibel OpenAI, panggil dengan `@nama`.
+- **Plugin**: baca tautan, eksekusi kode, dan webhook ke aplikasi lain (`/perintah`).
+- **Sistem desain**: warna aksen, font, ukuran teks, sudut, blur kaca, animasi.
 
 ## Prasyarat
 1. Node.js 18+  2. Rust (<https://rustup.rs>)
@@ -36,11 +55,14 @@ Hasil: `src-tauri/target/release/bundle/`
 2. Repo → **Settings → Actions → General → Workflow permissions** → *Read and write*
 3. Jalankan lewat tab **Actions → Build Azura AI → Run workflow**, atau:
    ```bash
-   git tag v0.5.0 && git push origin v0.5.0
+   git tag v0.7.0 && git push origin v0.7.0
    ```
 
 ## Catatan
 - `api-key.txt` ada di `.gitignore`. Key tertanam di dalam aplikasi hasil build,
   jadi hanya bagikan installer ke orang tepercaya.
-- Ganti model di konstanta `MODEL` pada `src/main.js`.
+- Ganti model di konstanta `MODELS` pada `src/main.js` (chat, pro, image, video).
+- Kunci API untuk "AI lain" disimpan di localStorage perangkat (tanpa enkripsi). Kunci Gemini tetap hanya di sisi Rust.
+- Klik chip sumber web menyalin tautannya (membuka browser belum dipasang).
+- Gambar/video buatan dan lampiran disimpan lokal di IndexedDB, ikut terhapus saat percakapan dihapus.
 - Naikkan versi di `package.json`, `src-tauri/Cargo.toml`, dan `src-tauri/tauri.conf.json` bersamaan.
