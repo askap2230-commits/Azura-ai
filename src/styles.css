@@ -416,3 +416,15 @@ button:disabled { cursor: default; }
 .voice-ctl.on .i-on { display: none; } .voice-ctl.on .i-off { display: block; }
 .voice-ctl.on span { font-size: 0; } .voice-ctl.on span::after { content: "Nyalakan"; font-size: 15px; }
 .voice-ctl.end { background: var(--grad); color: #fff; border-color: rgba(255, 255, 255, .3); }
+
+/* Studio desain & pilihan suara */
+.studio-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.studio-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px; text-align: left; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--chip); color: var(--fg); transition: background .2s, transform .15s; }
+.studio-card:hover { background: var(--hover); }
+.studio-card:active { transform: scale(.97); }
+.studio-card b { font-size: 14px; }
+.studio-card small { color: var(--muted); font-size: 12px; }
+.voice-picks { flex-direction: column; align-items: center; gap: 8px; }
+.vp-group { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
+.vp-label { width: 100%; text-align: center; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.opt small { opacity: .7; font-size: 11px; margin-left: 2px; }

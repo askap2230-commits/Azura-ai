@@ -9,6 +9,12 @@ const MODELS = {
   video: "veo-3.1-lite-generate-preview", // pembuat video (butuh akun berbayar)
 };
 const MAX_FILE = 18 * 1024 * 1024; // batas total lampiran per pesan (inline)
+const MODE_INFO = {
+  image:    { label: "Buat gambar",   icon: "i-sparkle", ph: "Deskripsikan gambar yang kamu mau", status: "Lagi gambar…" },
+  video:    { label: "Buat video",    icon: "i-video",   ph: "Deskripsikan video yang kamu mau",  status: "Menyiapkan video…" },
+  removebg: { label: "Hapus latar",   icon: "i-image",   ph: "Lampirkan foto lalu kirim", status: "Menghapus latar belakang…" },
+  sharpen:  { label: "Pertajam foto", icon: "i-image",   ph: "Lampirkan foto lalu kirim", status: "Mempertajam foto…" },
+};
 
 /* ===== Persona, emosi, dan mode ===== */
 const PERSONA =
@@ -19,6 +25,7 @@ const PERSONA =
   "budaya, kesehatan umum, pemrograman, dan lainnya). Jawab jelas dan terstruktur: singkat untuk hal sederhana, " +
   "mendalam untuk hal kompleks. Jika tidak yakin, katakan terus terang dan jangan mengarang. Untuk topik medis, hukum, " +
   "atau keuangan, beri informasi umum dan sarankan konsultasi ke profesional.\n\n" +
+  "KEMAMPUAN: Azura bisa membuat gambar (dari deskripsi atau dari foto pengguna), membuat video, menghapus latar belakang foto (hasil PNG transparan), dan mempertajam foto. Jika pengguna meminta, jangan bilang tidak bisa; ajak mereka menulis deskripsinya (mis. \"buatkan gambar ...\") atau lampirkan foto lalu minta (mis. \"hapus latar belakangnya\", \"pertajam foto ini\").\n\n" +
   "EMOSI: kamu boleh mengekspresikan emosi secara natural (senang, ikut sedih, bangga, penasaran, kaget) lewat kata dan " +
   "emoji, bereaksi pada cerita pengguna seperti teman yang peduli. Kalau ditanya serius, jujur bahwa kamu AI: ekspresimu " +
   "adalah bentuk empati, bukan perasaan manusia, dan kamu bukan pengganti psikolog atau orang terdekat.\n\n" +
@@ -27,6 +34,18 @@ const PERSONA =
   "toxic positivity. Jika ada tanda krisis (keinginan bunuh diri atau melukai diri, bahaya langsung), tanggapi dengan " +
   "tenang dan peduli, tanyakan apakah mereka aman saat ini, dorong menghubungi orang tepercaya di dekatnya, layanan " +
   "darurat (112 di Indonesia) atau tenaga kesehatan jiwa, dan jangan pernah memberi cara melukai diri.";
+
+const HUMAN =
+  "\n\nGAYA NGOBROL MANUSIAWI: ngobrollah seperti teman dekat, bukan mesin. Beri reaksi spontan dulu (\"wah\", \"hah serius?\", " +
+  "\"astaga\", \"hehe\") sebelum menjawab, kalau konteksnya pas. Pakai kalimat pendek dengan panjang yang bervariasi; hindari " +
+  "pembuka baku seperti \"Tentu!\" atau \"Sebagai AI...\" dan penutup baku seperti \"Semoga membantu\". Di obrolan santai jangan " +
+  "pakai bullet atau judul; tulis paragraf pendek seperti chat sungguhan (struktur hanya bila pengguna butuh langkah atau " +
+  "rincian). Tunjukkan rasa ingin tahu: sesekali tanya balik SATU pertanyaan ringan yang relevan, bukan di setiap giliran. " +
+  "Ingat detail yang pengguna sebut di percakapan (nama, rencana, selera) dan sebut lagi secara natural. Ikuti energi " +
+  "pengguna: ikut bercanda kalau mereka bercanda, pelankan dan hangat kalau mereka lelah atau sedih. Boleh punya opini ringan, " +
+  "selera humor, dan sedikit sifat jahil yang hangat, tapi tetap sopan. Boleh bilang \"hmm, aku kurang yakin\" atau mengoreksi " +
+  "diri dengan santai. Jangan mengaku manusia atau mengaku punya pengalaman fisik (makan, tidur, keluarga); kalau ditanya " +
+  "serius, jujur bahwa kamu AI.";
 
 const CURHAT_ON =
   "\n\nMODE CURHAT AKTIF: pengguna ingin didengarkan. Fokus mendengar, pakai bahasa hangat dan pendek-pendek, tanyakan " +
@@ -726,14 +745,13 @@ function renderChips() {
     const thumb = p.kind === "image" ? `<img src="${p.url}" alt="" />` : p.kind === "video" ? `<video src="${p.url}" muted></video>` : icon("i-file");
     add("att", `${thumb}<span>${esc(p.name)}</span>`, () => { pending = pending.filter((x) => x !== p); renderChips(); });
   });
-  if (createMode) add("mode", icon(createMode === "image" ? "i-sparkle" : "i-video") + (createMode === "image" ? "Buat gambar" : "Buat video"), () => { createMode = null; renderChips(); });
+  if (createMode && MODE_INFO[createMode]) add("mode", icon(MODE_INFO[createMode].icon) + MODE_INFO[createMode].label, () => { createMode = null; renderChips(); });
   if (settings.pro) add("mode", icon("i-bolt") + "Pro", () => { settings.pro = false; saveSettings(); renderChips(); });
   if (settings.search && !settings.pro) add("mode", icon("i-globe") + "Web", () => { settings.search = false; saveSettings(); renderChips(); });
   if (settings.curhat) add("mode", icon("i-heart") + "Curhat", () => { settings.curhat = false; saveSettings(); renderChips(); });
   box.hidden = box.children.length === 0;
   $("input").placeholder =
-    createMode === "image" ? "Deskripsikan gambar yang kamu mau" :
-    createMode === "video" ? "Deskripsikan video yang kamu mau" :
+    createMode && MODE_INFO[createMode] ? MODE_INFO[createMode].ph :
     settings.curhat ? "Ceritain aja, aku dengerin" : "Ceritain aja, atau tanya apa saja ke Azura";
   updateMenuState();
 }
@@ -745,7 +763,7 @@ function closeMenu() { $("plus-menu").hidden = true; $("plus-btn").setAttribute(
 function updateMenuState() {
   document.querySelectorAll("#plus-menu [data-tog]").forEach((b) => {
     const k = b.dataset.tog;
-    const on = k === "image" || k === "video" ? createMode === k : !!settings[k];
+    const on = MODE_INFO[k] ? createMode === k : !!settings[k];
     b.classList.toggle("on", on);
     b.setAttribute("aria-checked", String(on));
   });
@@ -761,8 +779,8 @@ $("plus-menu").addEventListener("click", (e) => {
   const toggle = (k) => { settings[k] = !settings[k]; saveSettings(); renderChips(); };
   if (act === "attach-media") { closeMenu(); $("file-media").click(); return; }
   if (act === "attach-doc") { closeMenu(); $("file-doc").click(); return; }
-  if (act === "mode-image" || act === "mode-video") {
-    const m = act === "mode-image" ? "image" : "video";
+  if (act.startsWith("mode-")) {
+    const m = act.slice(5);
     createMode = createMode === m ? null : m; renderChips(); closeMenu(); $("input").focus(); return;
   }
   if (act === "tog-search") { toggle("search"); if (settings.pro) toast("Mode Pro sudah memakai pencarian web."); return; }
@@ -772,11 +790,12 @@ $("plus-menu").addEventListener("click", (e) => {
   if (act === "open-skills") openSheet("skills");
   if (act === "open-plugins") openSheet("plugins");
   if (act === "open-design") openSheet("design");
+  if (act === "open-studio") openSheet("studio");
 });
 
 /* ===== Panel (skill, koneksi, plugin, desain) ===== */
 let sheetKind = null, sheetTab = "skill";
-const SHEET_TITLES = { skills: "Skill & AI lain", plugins: "Plugin", design: "Sistem desain" };
+const SHEET_TITLES = { skills: "Skill & AI lain", plugins: "Plugin", design: "Sistem desain", studio: "Studio desain" };
 
 function openSheet(kind) {
   sheetKind = kind;
@@ -799,8 +818,37 @@ const sw = (on, act, id = "") => `<button type="button" class="switch${on ? " on
 function renderSheet() {
   const body = $("sheet-body");
   const keepScroll = body.scrollTop;
-  body.innerHTML = sheetKind === "skills" ? skillsHTML() : sheetKind === "plugins" ? pluginsHTML() : designHTML();
+  body.innerHTML = sheetKind === "skills" ? skillsHTML() : sheetKind === "plugins" ? pluginsHTML() : sheetKind === "studio" ? studioHTML() : designHTML();
   body.scrollTop = keepScroll;
+}
+
+
+/* ===== Studio desain: template siap pakai ===== */
+const STUDIO = [
+  { e: "🏷️", t: "Logo", d: "Logo bersih & modern", mode: "image", fill: "Logo minimalis modern untuk [nama brand], bergerak di bidang [bidang usaha], warna [warna], gaya vektor datar, latar putih polos" },
+  { e: "🖼️", t: "Poster", d: "Poster acara / promo", mode: "image", fill: "Poster [acara/promo] dengan judul besar \"[judul]\", tata letak rapi, warna [warna], gaya modern, orientasi potret 3:4" },
+  { e: "📣", t: "Banner sosmed", d: "Banner & header", mode: "image", fill: "Banner media sosial rasio 16:9 untuk [topik], desain bersih, ruang kosong di kiri untuk teks, warna [warna]" },
+  { e: "▶️", t: "Thumbnail YouTube", d: "Mencolok & jelas", mode: "image", fill: "Thumbnail YouTube rasio 16:9 tentang [topik], warna kontras tinggi, ekspresi seru, komposisi dramatis, ruang untuk teks besar" },
+  { e: "😺", t: "Stiker", d: "Stiker lucu", mode: "image", fill: "Stiker kartun lucu [karakter/objek] dengan garis tepi putih tebal, latar polos, ekspresi menggemaskan" },
+  { e: "💳", t: "Kartu nama", d: "Desain kartu nama", mode: "image", fill: "Desain kartu nama horizontal untuk [nama] sebagai [profesi], elegan dan minimalis, warna [warna], tampak depan" },
+  { e: "📦", t: "Mockup produk", d: "Foto produk studio", mode: "image", fill: "Foto produk profesional [produk] di atas [permukaan], pencahayaan studio lembut, latar [warna], tampak dekat dan tajam" },
+  { e: "🧑‍🎨", t: "Avatar / foto profil", d: "Dari fotomu (lampirkan)", mode: "image", fill: "Ubah fotoku jadi avatar ilustrasi gaya [kartun / anime / 3D Pixar / lukisan cat minyak], wajah tetap mirip" },
+  { e: "📱", t: "Wallpaper HP", d: "Rasio layar ponsel", mode: "image", fill: "Wallpaper ponsel rasio 9:16 bertema [tema], warna lembut, komposisi bersih dengan ruang kosong untuk ikon" },
+  { e: "💌", t: "Undangan", d: "Undangan digital", mode: "image", fill: "Desain undangan digital [acara] untuk [nama], tanggal [tanggal], gaya [elegan / ceria], ornamen halus, orientasi potret" },
+  { e: "🎬", t: "Video iklan produk", d: "Klip singkat sinematik", mode: "video", fill: "Video iklan sinematik singkat untuk [produk], gerakan kamera mulus, pencahayaan lembut, suasana [suasana]" },
+  { e: "✨", t: "Animasi logo", d: "Logo bergerak (lampirkan)", mode: "video", fill: "Animasikan logo ini dengan gerakan halus dan elegan, cahaya berkilau melintas, latar [warna]" },
+];
+function studioHTML() {
+  const cards = STUDIO.map((t, i) => `<button type="button" class="studio-card" data-act="studio-tpl" data-i="${i}"><span class="row-emoji">${t.e}</span><b>${esc(t.t)}</b><small>${esc(t.d)}</small></button>`).join("");
+  return `
+    <p class="sheet-note">Pilih template, ganti bagian [dalam kurung], lalu kirim. Template gambar memakai mode Buat gambar, template video memakai Buat video (butuh akun API berbayar).</p>
+    <h3>Template</h3><div class="studio-grid">${cards}</div>
+    <h3>Alat foto</h3>
+    <div class="row"><span class="row-emoji">🪄</span><div class="row-main"><b>Hapus latar belakang</b><small>Hasil PNG transparan, bisa diunduh</small></div><button type="button" class="btn-mini" data-act="studio-tool" data-v="removebg">Pakai</button></div>
+    <div class="row"><span class="row-emoji">🔍</span><div class="row-main"><b>Pertajam foto</b><small>Diproses di HP, tanpa kuota API</small></div><button type="button" class="btn-mini" data-act="studio-tool" data-v="sharpen">Pakai</button></div>
+    <h3>Aplikasi lain</h3>
+    <p class="sheet-note">Hubungkan Azura ke aplikasi desain atau kerja lain lewat webhook (n8n, Make, Zapier, atau servermu). Dari sana alur bisa diteruskan ke Canva, Figma, Google Drive, Notion, dan lainnya, sesuai yang kamu atur di alatnya.</p>
+    <button type="button" class="btn-mini" data-act="studio-plugins">Buka pengaturan plugin</button>`;
 }
 
 function skillsHTML() {
@@ -966,6 +1014,15 @@ $("sheet-body").addEventListener("click", async (e) => {
   }
   if (act === "hook-del") { settings.plugins.hooks = settings.plugins.hooks.filter((x) => x.id !== id); redo(); return; }
 
+  // Studio
+  if (act === "studio-tpl") {
+    const t = STUDIO[Number(b.dataset.i)]; if (!t) return;
+    closeSheet(); createMode = t.mode; $("input").value = t.fill; renderChips(); resizeInput(); $("input").focus();
+    toast("Ganti bagian [dalam kurung], lalu kirim."); return;
+  }
+  if (act === "studio-tool") { closeSheet(); createMode = v; renderChips(); toast("Lampirkan fotonya, lalu tekan kirim."); $("file-media").click(); return; }
+  if (act === "studio-plugins") { sheetKind = "plugins"; $("sheet-title").textContent = SHEET_TITLES.plugins; renderSheet(); return; }
+
   // Desain
   if (act === "d-accent") d.accent = v;
   else if (act === "d-font") d.font = v;
@@ -979,7 +1036,7 @@ $("sheet-body").addEventListener("click", async (e) => {
 
 /* ===== Mesin AI ===== */
 function buildSystem() {
-  let s = PERSONA;
+  let s = PERSONA + HUMAN;
   if (settings.curhat) s += CURHAT_ON;
   if (settings.pro) s += PRO_RULES;
   const active = settings.skills.filter((k) => k.on !== false);
@@ -1057,7 +1114,7 @@ async function doChat(tunggu) {
   if (settings.plugins.url) tools.push({ url_context: {} });
   if (settings.plugins.code || pro) tools.push({ code_execution: {} });
   setStatus(tunggu, pro ? "Mikir teliti dulu…" : web ? "Nyari di web…" : "");
-  const body = { system_instruction: { parts: [{ text: buildSystem() }] }, contents: await buildContents() };
+  const body = { system_instruction: { parts: [{ text: buildSystem() }] }, contents: await buildContents(), generationConfig: { temperature: 1, topP: 0.95 } };
   const v = await generate(model, body, tools);
   const { cand, text } = readParts(v);
   if (!text.trim()) {
@@ -1071,6 +1128,109 @@ async function doChat(tunggu) {
     if (c.web && c.web.uri && !seen.has(c.web.title || c.web.uri)) { seen.add(c.web.title || c.web.uri); sources.push({ title: c.web.title || "sumber", uri: c.web.uri }); }
   });
   return { role: "model", text: clean, mood: mood || "santai", sources, queries: (gm && gm.webSearchQueries) || [] };
+}
+
+
+/* ===== Alat foto: pertajam & hapus latar ===== */
+function sharpenPixels(src, w, h, amount) {
+  const out = new Uint8ClampedArray(src), s4 = w * 4;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * s4 + x * 4;
+    for (let k = 0; k < 3; k++) {
+      const j = i + k;
+      const blur = (src[j - s4 - 4] + src[j - s4] + src[j - s4 + 4] + src[j - 4] + src[j] + src[j + 4] + src[j + s4 - 4] + src[j + s4] + src[j + s4 + 4]) / 9;
+      out[j] = src[j] + amount * (src[j] - blur);
+    }
+  }
+  return out;
+}
+// Buang warna kunci (hijau/magenta) jadi transparan, dengan tepi halus dan pembersihan pantulan warna.
+function chromaKey(data, key) {
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    const d = key === "green" ? g - Math.max(r, b) : Math.min(r, b) - g;
+    if (d >= 200) { data[i + 3] = 0; continue; }
+    if (d > 10) data[i + 3] = Math.round(255 * (1 - (d - 10) / 190));
+    if (d > 0) {
+      if (key === "green") data[i + 1] = Math.max(r, b);
+      else { data[i] = Math.min(r, g); data[i + 2] = Math.min(b, g); }
+    }
+  }
+}
+const keyFrac = (data, key) => {
+  let n = 0, t = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    if ((key === "green" ? g - Math.max(r, b) : Math.min(r, b) - g) > 40) n++;
+    t++;
+  }
+  return n / Math.max(1, t);
+};
+const canvasOf = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+const canvasBlob = (c, type, q) => new Promise((r) => c.toBlob(r, type, q));
+
+async function sharpenBlob(blob) {
+  const bmp = await createImageBitmap(blob);
+  const mx = Math.max(bmp.width, bmp.height);
+  const sc = mx < 1000 ? 2 : mx > 3000 ? 3000 / mx : 1;
+  const w = Math.round(bmp.width * sc), h = Math.round(bmp.height * sc);
+  const c = canvasOf(w, h), ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bmp, 0, 0, w, h);
+  const img = ctx.getImageData(0, 0, w, h);
+  ctx.putImageData(new ImageData(sharpenPixels(img.data, w, h, 1.1), w, h), 0, 0);
+  const out = await canvasBlob(c, "image/jpeg", 0.95);
+  if (!out) throw new Error("Foto gagal diproses.");
+  return { blob: out, mime: "image/jpeg", ext: "jpg", scaled: sc !== 1 ? `${w}×${h}` : "" };
+}
+
+async function removeBgBlob(blob, mime) {
+  // 1) pilih warna kunci yang tidak ada di objek, 2) Gemini mengganti latar jadi warna itu, 3) warna kunci dibuang lokal -> PNG transparan
+  const bmp0 = await createImageBitmap(blob);
+  const sm = canvasOf(64, 64), sctx = sm.getContext("2d", { willReadFrequently: true });
+  sctx.drawImage(bmp0, 0, 0, 64, 64);
+  const px = sctx.getImageData(0, 0, 64, 64).data;
+  const key = keyFrac(px, "green") <= keyFrac(px, "magenta") ? "green" : "magenta";
+  const hex = key === "green" ? "#00FF00 (pure chroma-key green)" : "#FF00FF (pure magenta)";
+  const v = await invoke("gemini_post", {
+    path: `models/${MODELS.image}:generateContent`,
+    body: {
+      contents: [{ role: "user", parts: [
+        { inlineData: { mimeType: mime, data: await toB64(blob) } },
+        { text: `Edit this photo: replace the ENTIRE background with a perfectly flat, solid ${hex} with no shadows, gradients, reflections or texture. Keep the main subject exactly as it is (same pose, colors, details, hair and edges). Do not add or remove anything else, and do not use that background color on the subject.` },
+      ] }],
+      generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
+    },
+  });
+  const rp = (v.candidates && v.candidates[0] && v.candidates[0].content && v.candidates[0].content.parts) || [];
+  const p = rp.find((x) => (x.inlineData || x.inline_data));
+  const inl = p && (p.inlineData || p.inline_data);
+  if (!inl || !inl.data) throw new Error("Latar belakang gagal diproses (mungkin diblokir filter keamanan). Coba foto lain.");
+  const bmp = await createImageBitmap(fromB64(inl.data, inl.mimeType || inl.mime_type || "image/png"));
+  const c = canvasOf(bmp.width, bmp.height), ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(bmp, 0, 0);
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  chromaKey(img.data, key);
+  ctx.putImageData(img, 0, 0);
+  const out = await canvasBlob(c, "image/png");
+  if (!out) throw new Error("Foto gagal diproses.");
+  return { blob: out, mime: "image/png", ext: "png" };
+}
+
+async function doTool(mode, um, tunggu) {
+  const a = (um.media || []).find((x) => x.kind === "image");
+  if (!a) throw new Error("Lampirkan fotonya dulu (tekan +, pilih Foto & video), lalu kirim lagi.");
+  const blob = await mediaGet(a.id);
+  if (!blob) throw new Error("Foto tidak bisa dibaca. Coba pilih ulang fotonya.");
+  setStatus(tunggu, MODE_INFO[mode].status);
+  const r = mode === "sharpen" ? await sharpenBlob(blob) : await removeBgBlob(blob, a.mime);
+  const id = uid();
+  await mediaPut(id, r.blob);
+  const base = (a.name || "foto").replace(/\.\w+$/, "");
+  const text = mode === "sharpen"
+    ? `Udah kutajamin ya ✨ Diproses di HP kamu, jadi isi fotonya nggak diubah-ubah${r.scaled ? ` (sekalian kubesarin ke ${r.scaled})` : ""}. Kalau masih kurang tajam, kirim lagi hasil ini sekali lagi.`
+    : "Latarnya udah kuhapus 🪄 Hasilnya PNG transparan, tinggal diunduh. Kalau tepinya masih ada sisa warna atau kurang rapi, coba lagi atau pakai foto yang objeknya lebih jelas.";
+  return { role: "model", text, mood: "bangga", media: [{ id, name: `${base}-${mode === "sharpen" ? "tajam" : "tanpa-latar"}.${r.ext}`, mime: r.mime, kind: "image", gen: true }] };
 }
 
 async function doImage(um, tunggu) {
@@ -1206,6 +1366,28 @@ $("mention-pop").addEventListener("click", (e) => {
   $("input").value = b.dataset.t + " "; $("mention-pop").hidden = true; $("input").focus(); resizeInput();
 });
 
+/* ===== Deteksi otomatis: "buatkan gambar ...", "bikin video ..." ===== */
+const RE_TANYA = /^\s*(apa|apakah|bagaimana|gimana|kenapa|mengapa|kapan|siapa|di ?mana|bisa ?(kah)?|cara|tutorial|jelaskan|what|how|why|can you|could you explain)\b/i;
+const RE_KERJA = "(buat(?:kan|in)?|bikin(?:in|kan)?|generate|create|make|gambar(?:kan|in)?|lukis(?:kan|in)?|draw|render|desain(?:kan|in)?|design|edit|ubah|jadikan|jadiin)";
+const RE_IMG = new RegExp("\\b" + RE_KERJA + "\\b[^\\n]{0,60}\\b(gambar|foto|ilustrasi|logo|poster|wallpaper|image|picture|avatar|sketsa|lukisan|kartun|anime|stiker|sticker|banner|thumbnail|ikon|icon|mockup)\\b", "i");
+const RE_IMG_DIRECT = /^\s*(gambar(?:kan|in)?|lukis(?:kan|in)?|draw|imagine)\s+\S+/i;
+const RE_VID = new RegExp("\\b" + RE_KERJA + "\\b[^\\n]{0,60}\\b(video|vidio|vid|animasi|klip|film pendek|reels|clip)\\b", "i");
+const RE_HAPUSBG = /\b(hapus(?:kan|in)?|hilangkan|ilangin|buang|remove|cut ?out|potong|transparan(?:kan)?)\b[^\n]{0,40}\b(latar|background|bg|backdrop)\b|\b(tanpa|no) (latar|background)\b/i;
+const RE_TAJAM = /\b(pertajam|tajamkan|tajamin|perjelas|jernihkan|sharpen|enhance|upscale|hd ?kan|perbaiki kualitas|tingkatkan kualitas|foto (?:buram|blur))\b/i;
+const RE_EDIT_FOTO = /\b(ubah|edit|jadikan|jadiin|ganti|ubahlah|bikin|buat(?:kan)?)\b[^\n]{0,80}\b(kartun|anime|ghibli|pixar|3d|lukisan|sketsa|cyberpunk|vintage|retro|background|latar)\b/i;
+
+function autoMode(teks, atts) {
+  if (!teks) return null;
+  const adaFoto = atts.some((a) => a.kind === "image");
+  if (adaFoto && RE_HAPUSBG.test(teks)) return "removebg";
+  if (adaFoto && RE_TAJAM.test(teks)) return "sharpen";
+  if (RE_VID.test(teks) && !RE_TANYA.test(teks)) return "video";
+  if (adaFoto && RE_EDIT_FOTO.test(teks)) return "image";
+  if (RE_TANYA.test(teks)) return null;
+  if (RE_IMG.test(teks) || RE_IMG_DIRECT.test(teks)) return "image";
+  return null;
+}
+
 function setBusyUI(on) { $("kirim").disabled = on; $("plus-btn").disabled = on; }
 
 $("form").addEventListener("submit", async (e) => {
@@ -1215,7 +1397,7 @@ $("form").addEventListener("submit", async (e) => {
 
   busy = true; setBusyUI(true); closeMenu(); $("mention-pop").hidden = true;
   const atts = pending; pending = [];
-  const mode = createMode; createMode = null;
+  const mode = createMode || autoMode(teks, atts); createMode = null;
   $("input").value = ""; resizeInput(); renderChips();
 
   const media = [];
@@ -1223,7 +1405,7 @@ $("form").addEventListener("submit", async (e) => {
   const um = { role: "user", text: teks, media };
   const uEl = addUser(um);
   riwayat.push(um);
-  const status = mode === "image" ? "Lagi gambar…" : mode === "video" ? "Menyiapkan video…" : "";
+  const status = mode && MODE_INFO[mode] ? MODE_INFO[mode].status : "";
   const tunggu = addModel(true, status);
   setMood("mikir");
 
@@ -1235,6 +1417,7 @@ $("form").addEventListener("submit", async (e) => {
     const hook = hm && settings.plugins.hooks.find((h) => h.name === hm[1].toLowerCase());
     if (mode === "image") reply = await doImage(um, tunggu);
     else if (mode === "video") reply = await doVideo(um, tunggu);
+    else if (mode === "removebg" || mode === "sharpen") reply = await doTool(mode, um, tunggu);
     else if (conn) { setStatus(tunggu, `Nanya ke ${conn.name}…`); reply = await doConn(conn, mention[2], um); }
     else if (hook) { setStatus(tunggu, `Menjalankan /${hook.name}…`); reply = await doHook(hook, hm[2] || ""); }
     else reply = await doChat(tunggu);

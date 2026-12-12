@@ -2,7 +2,10 @@
    Berbagi lingkup global dengan main.js (settings, riwayat, generate, dll). */
 (() => {
   const TTS_MODELS = ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"];
-  const VOICES = ["Kore", "Puck", "Aoede", "Charon", "Zephyr"];
+  const VOICE_GROUPS = [
+    { g: "Perempuan", v: [["Kore", "Tegas"], ["Aoede", "Santai"], ["Zephyr", "Ceria"], ["Leda", "Muda"], ["Sulafat", "Hangat"]] },
+    { g: "Laki-laki", v: [["Puck", "Ceria"], ["Charon", "Tenang"], ["Fenrir", "Semangat"], ["Orus", "Tegas"], ["Achird", "Ramah"]] },
+  ];
   const TONE = {
     tawa: "ceria sambil tertawa kecil", senang: "riang", semangat: "penuh semangat", peduli: "lembut dan hangat",
     sedih: "pelan dan penuh empati", kaget: "terkejut", mikir: "tenang dan berpikir", bangga: "bangga dan hangat", santai: "santai dan akrab",
@@ -11,7 +14,9 @@
     "\n\nMODE SUARA: pengguna berbicara lewat audio dan jawabanmu akan DIUCAPKAN. Format wajib: baris pertama " +
     "[[heard: transkrip persis ucapan pengguna]], lalu jawabanmu. Jawab ringkas (1-4 kalimat) dan natural seperti " +
     "berbicara, tanpa markdown, daftar, tabel, kode, URL, atau emoji. Jika audio hening atau tidak jelas, isi heard " +
-    "dengan kosong dan minta pengguna mengulang dengan ramah. Tag mood tetap di akhir.";
+    "dengan kosong dan minta pengguna mengulang dengan ramah. Bicara seperti teman yang sedang ngobrol: kalimat pendek, " +
+    "boleh pakai kata sambung natural (\"nah\", \"hmm\", \"eh\", \"wah\") dan tawa kecil (\"hehe\"), tanpa terdengar membaca naskah. " +
+    "Tag mood tetap di akhir.";
 
   const V = {
     on: false, state: "idle", token: 0, speakId: 0, muted: false,
@@ -78,13 +83,22 @@
   function syncMood(k) { setMood(k); el("voice-mood").innerHTML = el("mood-chip").innerHTML; }
   function renderPicks() {
     const cur = settings.voice || "Kore";
-    el("voice-picks").innerHTML = VOICES.map((v) => `<button type="button" class="opt${v === cur ? " on" : ""}" data-v="${v}">${v}</button>`).join("");
+    el("voice-picks").innerHTML = VOICE_GROUPS.map(({ g, v }) => `<div class="vp-group"><span class="vp-label">${g}</span>${
+      v.map(([n, d]) => `<button type="button" class="opt${n === cur ? " on" : ""}" data-v="${n}">${n} <small>${d}</small></button>`).join("")}</div>`).join("");
   }
   el("voice-picks").addEventListener("click", (e) => {
     const b = e.target.closest("[data-v]");
     if (!b) return;
     settings.voice = b.dataset.v; saveSettings(); renderPicks(); toast("Suara: " + b.dataset.v);
+    previewVoice();
   });
+  async function previewVoice() {
+    if (!V.on || V.state === "thinking") return;
+    const tk = V.token;
+    stopSpeaking(); V.chunks = []; V.pre = []; V.speech = false;
+    await speakOut("Hai, aku Azura. Gini ya suaraku, cocok nggak buat ngobrol?", "senang", tk);
+    if (tk === V.token && V.on && V.state === "speaking") startListening();
+  }
 
   function loop() {
     let target = 0;
@@ -194,7 +208,7 @@
         const r = await invoke("gemini_post", {
           path: `models/${TTS_MODELS[i]}:generateContent`,
           body: {
-            contents: [{ parts: [{ text: `Ucapkan dengan nada ${tone}: ${text}` }] }],
+            contents: [{ parts: [{ text: `Ucapkan seperti orang Indonesia sungguhan yang sedang ngobrol santai, dengan nada ${tone}, intonasi hidup dan jeda alami: ${text}` }] }],
             generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: settings.voice || "Kore" } } } },
           },
         });
