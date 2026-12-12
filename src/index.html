@@ -8,45 +8,72 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <img src="logo.png" alt="Logo Azura AI" class="brand-logo" />
-      <h1>Azura AI</h1>
-    </div>
-    <div class="controls">
-      <label class="toggle-pill" title="Aktifkan pencarian Google">
-        <input id="cari" type="checkbox" checked />
-        <span>Search</span>
-      </label>
-      <button
-        type="button"
-        id="theme-toggle"
-        class="btn-icon"
-        title="Ganti tema gelap atau terang"
-        aria-label="Ganti tema gelap atau terang"
-      >
-        ☀️
-      </button>
-      <button type="button" id="reset" class="btn-secondary" title="Mulai percakapan baru">
-        Baru
-      </button>
-    </div>
-  </header>
+  <div id="backdrop" class="backdrop" hidden></div>
 
-  <main id="chat">
-    <div id="chat-inner" class="chat-inner"></div>
-  </main>
+  <aside id="sidebar" class="sidebar" aria-label="Menu riwayat">
+    <div class="sidebar-top">
+      <div class="brand">
+        <img src="logo.png" alt="Logo Azura AI" class="brand-logo" />
+        <span>Azura AI</span>
+      </div>
+      <button type="button" id="close-sidebar" class="btn-icon-ghost" aria-label="Tutup menu">✕</button>
+    </div>
 
-  <div class="composer-wrap">
-    <form id="form">
-      <textarea
-        id="input"
-        rows="1"
-        placeholder="Tanya Azura AI…"
-        aria-label="Ketik pertanyaan"
-      ></textarea>
-      <button id="kirim" class="btn-primary" type="submit" aria-label="Kirim">Kirim</button>
-    </form>
+    <button type="button" id="new-chat-side" class="new-chat-btn">
+      <span class="plus-ico">＋</span>
+      <span>Percakapan baru</span>
+    </button>
+
+    <div class="sidebar-label">Semua</div>
+    <div id="history-list" class="history-list"></div>
+  </aside>
+
+  <div class="app-shell">
+    <header>
+      <div class="header-left">
+        <button type="button" id="open-sidebar" class="btn-icon-ghost" aria-label="Buka menu">☰</button>
+        <div class="brand">
+          <img src="logo.png" alt="Logo Azura AI" class="brand-logo" />
+          <h1>Azura AI</h1>
+        </div>
+      </div>
+      <div class="header-right">
+        <button
+          type="button"
+          id="theme-toggle"
+          class="btn-pill"
+          title="Ganti tema gelap atau terang"
+          aria-label="Ganti tema gelap atau terang"
+        >
+          ☀️
+        </button>
+        <button type="button" id="reset" class="btn-pill" title="Percakapan baru">
+          ＋ Baru
+        </button>
+      </div>
+    </header>
+
+    <main id="chat">
+      <div id="chat-inner" class="chat-inner"></div>
+    </main>
+
+    <div id="composer-wrap" class="composer-wrap">
+      <form id="form" class="composer-pill">
+        <textarea
+          id="input"
+          rows="1"
+          placeholder="Minta Azura AI"
+          aria-label="Minta Azura AI"
+        ></textarea>
+        <div class="composer-actions">
+          <label class="mode-chip" title="Aktifkan pencarian Google">
+            <input id="cari" type="checkbox" checked />
+            <span>Search</span>
+          </label>
+          <button id="kirim" class="send-btn" type="submit" aria-label="Kirim">➤</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <script src="main.js"></script>

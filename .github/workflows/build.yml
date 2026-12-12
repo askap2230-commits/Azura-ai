@@ -55,7 +55,7 @@ jobs:
         with:
           tagName: app-v__VERSION__
           releaseName: 'Azura AI v__VERSION__'
-          releaseBody: 'Unduh installer desktop atau Azura-AI.apk untuk Android di bagian Assets.'
+          releaseBody: 'Unduh installer desktop atau Azura-AI.apk (versi ramping) untuk Android di bagian Assets.'
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
@@ -92,25 +92,55 @@ jobs:
 
       - run: npm install
 
+      - name: Pakai Mirror Google Maven (Bebas Limit 429)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/mirror.gradle
+          gradle.settingsEvaluated { settings ->
+            settings.pluginManagement.repositories.all { repo ->
+              if (repo instanceof MavenArtifactRepository && (repo.url.toString().contains("repo.maven.apache.org") || repo.url.toString().contains("repo1.maven.org"))) {
+                repo.url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+              }
+            }
+            settings.dependencyResolutionManagement.repositories.all { repo ->
+              if (repo instanceof MavenArtifactRepository && (repo.url.toString().contains("repo.maven.apache.org") || repo.url.toString().contains("repo1.maven.org"))) {
+                repo.url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+              }
+            }
+          }
+          allprojects {
+            buildscript.repositories.all { repo ->
+              if (repo instanceof MavenArtifactRepository && (repo.url.toString().contains("repo.maven.apache.org") || repo.url.toString().contains("repo1.maven.org"))) {
+                repo.url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+              }
+            }
+            repositories.all { repo ->
+              if (repo instanceof MavenArtifactRepository && (repo.url.toString().contains("repo.maven.apache.org") || repo.url.toString().contains("repo1.maven.org"))) {
+                repo.url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+              }
+            }
+          }
+          EOF
+
       - name: Inisialisasi Android & Pasang Ikon Azura AI
         run: |
           npx tauri android init
           npx tauri icon app-icon.png
 
-      - name: Build APK Android
+      - name: Build & Sign APK Android Ramping
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          npx tauri android build --apk --target aarch64 --debug
-          APK_FILE=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
-          echo "APK ditemukan: $APK_FILE"
-          cp "$APK_FILE" Azura-AI.apk
+          npx tauri android build --apk --target aarch64
+          RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          echo "APK ditemukan: $RAW_APK"
+          keytool -genkey -v -keystore release.keystore -alias azura -keyalg RSA -keysize 2048 -validity 10000 -storepass azura123 -keypass azura123 -dname "CN=Azura AI, OU=App, O=Azura, L=ID, ST=ID, C=ID"
+          ZIPALIGN=$(find "$ANDROID_HOME/build-tools" -name "zipalign" | head -n 1)
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | head -n 1)
+          "$ZIPALIGN" -f -p 4 "$RAW_APK" aligned.apk
+          "$APKSIGNER" sign --ks release.keystore --ks-pass pass:azura123 --key-pass pass:azura123 --out Azura-AI.apk aligned.apk
 
       - name: Upload Azura-AI.apk ke GitHub Releases
-        uses: softprops/action-gh-release@v2
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: app-v0.2.0
-          name: Azura AI v0.2.0
-          files: Azura-AI.apk
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload app-v0.3.0 Azura-AI.apk --clobber
