@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>Azura AI</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="logo.png" alt="Logo Azura AI" class="brand-logo" />
+      <h1>Azura AI</h1>
+    </div>
+    <div class="controls">
+      <label class="toggle-pill" title="Aktifkan pencarian Google">
+        <input id="cari" type="checkbox" checked />
+        <span>Search</span>
+      </label>
+      <button
+        type="button"
+        id="theme-toggle"
+        class="btn-icon"
+        title="Ganti tema gelap atau terang"
+        aria-label="Ganti tema gelap atau terang"
+      >
+        ☀️
+      </button>
+      <button type="button" id="reset" class="btn-secondary" title="Mulai percakapan baru">
+        Baru
+      </button>
+    </div>
+  </header>
+
+  <main id="chat">
+    <div id="chat-inner" class="chat-inner"></div>
+  </main>
+
+  <div class="composer-wrap">
+    <form id="form">
+      <textarea
+        id="input"
+        rows="1"
+        placeholder="Tanya Azura AI…"
+        aria-label="Ketik pertanyaan"
+      ></textarea>
+      <button id="kirim" class="btn-primary" type="submit" aria-label="Kirim">Kirim</button>
+    </form>
+  </div>
+
+  <script src="main.js"></script>
+</body>
+</html>
