@@ -166,7 +166,15 @@ async function mediaDel(id) {
 }
 function dropMedia(messages) { (messages || []).forEach((m) => (m.media || []).forEach((a) => mediaDel(a.id))); }
 
-const toB64 = (blob) => new Promise((res, rej) => {
+const toB64 = async (blob) => {
+  try {
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    return btoa(bin);
+  } catch { return toB64Reader(blob); }
+};
+const toB64Reader = (blob) => new Promise((res, rej) => {
   const r = new FileReader();
   r.onload = () => res(String(r.result).split(",")[1] || "");
   r.onerror = () => rej(new Error("Gagal membaca berkas."));
@@ -679,7 +687,9 @@ async function handleFiles(fileList) {
     else if (mime === "application/pdf") kind = "file";
     else if (mime.startsWith("text/") || TEXT_EXT.test(f.name)) { kind = "file"; mime = "text/plain"; }
     else { toast(`Format "${f.name}" belum didukung. Coba PDF, teks, CSV, gambar, video, atau audio.`); continue; }
-    const file = kind === "image" ? await shrinkImage(f) : f;
+    let file = kind === "image" ? await shrinkImage(f) : f;
+    try { file = new File([await file.arrayBuffer()], file.name || f.name, { type: file.type || mime }); }
+    catch { toast(`"${f.name}" tidak bisa dibaca. Coba pilih ulang berkasnya.`); continue; }
     const total = pending.reduce((n, p) => n + p.blob.size, 0) + file.size;
     if (file.size > MAX_FILE || total > MAX_FILE) { toast(`"${f.name}" terlalu besar. Batas total lampiran per pesan sekitar 18 MB.`); continue; }
     pending.push({
@@ -986,8 +996,10 @@ async function buildContents() {
     for (const a of m.media || []) {
       if (a.gen) continue;
       if (withAtt.includes(i) && (a.kind !== "video" || i === last)) {
-        const blob = await mediaGet(a.id);
-        if (blob) { parts.push({ inlineData: { mimeType: a.mime, data: await toB64(blob) } }); continue; }
+        try {
+          const blob = await mediaGet(a.id);
+          if (blob) { parts.push({ inlineData: { mimeType: a.mime, data: await toB64(blob) } }); continue; }
+        } catch { /* lampiran lama tak terbaca: lewati, jangan gagalkan pesan baru */ }
       }
       parts.push({ text: `[lampiran sebelumnya: ${a.name}]` });
     }
@@ -1066,8 +1078,10 @@ async function doImage(um, tunggu) {
   const parts = [];
   for (const a of um.media || []) {
     if (a.kind !== "image") continue;
-    const b = await mediaGet(a.id);
-    if (b) parts.push({ inlineData: { mimeType: a.mime, data: await toB64(b) } });
+    try {
+      const b = await mediaGet(a.id);
+      if (b) parts.push({ inlineData: { mimeType: a.mime, data: await toB64(b) } });
+    } catch { throw new Error("Foto tidak bisa dibaca. Coba pilih ulang fotonya (jangan dari cloud/galeri yang belum terunduh)."); }
   }
   parts.push({ text: um.text || "Buat gambar yang indah dan menarik." });
   const v = await invoke("gemini_post", {
