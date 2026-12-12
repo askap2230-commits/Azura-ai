@@ -3,52 +3,77 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
   <title>Azura AI</title>
   <link rel="icon" type="image/png" href="logo.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></g></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></g></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></g></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 017.5 4H15" stroke-linecap="round"/></g></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2 2 0 013 3L8 19l-4 1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+      <symbol id="i-news" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/></g></symbol>
+    </defs>
+  </svg>
+
   <div id="backdrop" class="backdrop" hidden></div>
 
-  <aside id="sidebar" class="sidebar" aria-label="Menu riwayat">
+  <aside id="sidebar" class="sidebar" aria-label="Riwayat percakapan">
     <div class="sidebar-top">
       <div class="brand">
-        <img src="logo.png" alt="Logo Azura AI" class="brand-logo" />
-        <span>Azura AI</span>
+        <img src="logo.png" alt="" class="brand-logo" />
+        <span class="brand-name">Azura AI</span>
       </div>
-      <button type="button" id="close-sidebar" class="btn-icon-ghost" aria-label="Tutup menu">✕</button>
+      <button type="button" id="close-sidebar" class="icon-btn" aria-label="Tutup menu">
+        <svg><use href="#i-close"/></svg>
+      </button>
     </div>
 
     <button type="button" id="new-chat-side" class="new-chat-btn">
-      <span class="plus-ico">＋</span>
+      <svg><use href="#i-plus"/></svg>
       <span>Percakapan baru</span>
     </button>
 
-    <div class="sidebar-label">Semua</div>
+    <div class="history-search">
+      <svg><use href="#i-search"/></svg>
+      <input id="history-search" type="search" placeholder="Cari percakapan" aria-label="Cari percakapan" />
+    </div>
     <div id="history-list" class="history-list"></div>
+
+    <div class="sidebar-foot">
+      <span>Azura AI &middot; v0.4.1</span>
+      <button type="button" id="clear-all" class="clear-btn">Hapus semua</button>
+    </div>
   </aside>
 
   <div class="app-shell">
-    <header>
-      <div class="header-left">
-        <button type="button" id="open-sidebar" class="btn-icon-ghost" aria-label="Buka menu">☰</button>
-        <div class="brand">
-          <img src="logo.png" alt="Logo Azura AI" class="brand-logo" />
-          <h1>Azura AI</h1>
-        </div>
-      </div>
-      <div class="header-right">
-        <button
-          type="button"
-          id="theme-toggle"
-          class="btn-pill"
-          title="Ganti tema gelap atau terang"
-          aria-label="Ganti tema gelap atau terang"
-        >
-          ☀️
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" id="open-sidebar" class="icon-btn" aria-label="Buka menu">
+          <svg><use href="#i-menu"/></svg>
         </button>
-        <button type="button" id="reset" class="btn-pill" title="Percakapan baru">
-          ＋ Baru
+        <h1 class="topbar-title">Azura AI</h1>
+      </div>
+      <div class="topbar-right">
+        <button type="button" id="theme-toggle" class="icon-btn" aria-label="Ganti tema" title="Ganti tema">
+          <svg class="ico-sun"><use href="#i-sun"/></svg>
+          <svg class="ico-moon"><use href="#i-moon"/></svg>
+        </button>
+        <button type="button" id="reset" class="btn-soft">
+          <svg><use href="#i-plus"/></svg>
+          <span>Baru</span>
         </button>
       </div>
     </header>
@@ -57,22 +82,17 @@
       <div id="chat-inner" class="chat-inner"></div>
     </main>
 
-    <div id="composer-wrap" class="composer-wrap">
-      <form id="form" class="composer-pill">
-        <textarea
-          id="input"
-          rows="1"
-          placeholder="Minta Azura AI"
-          aria-label="Minta Azura AI"
-        ></textarea>
-        <div class="composer-actions">
-          <label class="mode-chip" title="Aktifkan pencarian Google">
-            <input id="cari" type="checkbox" checked />
-            <span>Search</span>
-          </label>
-          <button id="kirim" class="send-btn" type="submit" aria-label="Kirim">➤</button>
+    <div class="composer-wrap">
+      <form id="form" class="composer" autocomplete="off">
+        <textarea id="input" rows="1" placeholder="Tanyakan apa saja kepada Azura AI" aria-label="Pesan"></textarea>
+        <div class="composer-bar">
+          <span class="hint">Enter kirim &middot; Shift+Enter baris baru</span>
+          <button id="kirim" class="send-btn" type="submit" aria-label="Kirim">
+            <svg><use href="#i-send"/></svg>
+          </button>
         </div>
       </form>
+      <p class="disclaimer">Azura AI dapat membuat kesalahan. Periksa kembali informasi penting.</p>
     </div>
   </div>
 

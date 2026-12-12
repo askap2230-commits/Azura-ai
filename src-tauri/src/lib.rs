@@ -13,7 +13,6 @@ struct Pesan {
 async fn tanya_ai(
     model: String,
     system: String,
-    cari: bool,
     pesan: Vec<Pesan>,
 ) -> Result<String, String> {
     if API_KEY.is_empty() || API_KEY.starts_with("ISI_") {
@@ -24,13 +23,10 @@ async fn tanya_ai(
         .map(|m| json!({ "role": m.role, "parts": [{ "text": m.text }] }))
         .collect();
 
-    let mut body = json!({
+    let body = json!({
         "system_instruction": { "parts": [{ "text": system }] },
         "contents": contents
     });
-    if cari {
-        body["tools"] = json!([{ "google_search": {} }]);
-    }
 
     let url = format!(
         "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",

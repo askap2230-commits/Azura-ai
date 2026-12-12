@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Azura AI",
-  "version": "0.3.0",
+  "version": "0.4.1",
   "identifier": "com.azura.ai",
   "build": {
     "frontendDist": "../src"
@@ -9,7 +9,7 @@
   "app": {
     "withGlobalTauri": true,
     "windows": [
-      { "title": "Azura AI", "width": 980, "height": 720, "minWidth": 360, "minHeight": 500 }
+      { "title": "Azura AI", "width": 1120, "height": 760, "minWidth": 380, "minHeight": 520, "center": true }
     ],
     "security": { "csp": null }
   },

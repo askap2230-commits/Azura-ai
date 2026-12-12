@@ -10,9 +10,18 @@ const SYSTEM =
   "terang dan jangan mengarang. Untuk topik medis, hukum, atau keuangan, beri informasi umum " +
   "dan sarankan konsultasi ke profesional.";
 
-let sessions = JSON.parse(localStorage.getItem("azura_sessions") || "[]");
+const SUGGESTIONS = [
+  { icon: "i-bulb", title: "Ide kreatif", sub: "Brainstorm konten & proyek", q: "Bantu saya brainstorming 5 ide konten menarik untuk media sosial minggu ini" },
+  { icon: "i-code", title: "Bantu coding", sub: "Tulis & perbaiki kode", q: "Jelaskan perbedaan async/await dan Promise di JavaScript beserta contohnya" },
+  { icon: "i-pen", title: "Tulis & ringkas", sub: "Email, esai, laporan", q: "Bantu saya menulis email profesional untuk meminta jadwal rapat dengan klien" },
+  { icon: "i-news", title: "Info terbaru", sub: "Ringkasan topik terkini", q: "Jelaskan tren teknologi AI yang paling penting saat ini dalam beberapa poin" },
+];
+
+let sessions = [];
+try { sessions = JSON.parse(localStorage.getItem("azura_sessions") || "[]"); } catch { sessions = []; }
 let currentId = null;
 let riwayat = [];
+let busy = false;
 
 /* ===== Safe-area fallback untuk Android WebView ===== */
 (function applyAndroidSafeArea() {
@@ -28,76 +37,273 @@ let riwayat = [];
   }
 })();
 
-/* ===== Tema Gelap & Terang ===== */
-function getInitialTheme() {
-  const saved = localStorage.getItem("theme");
-  if (saved === "dark" || saved === "light") return saved;
-  return "dark";
-}
-
+/* ===== Tema ===== */
 function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
-  localStorage.setItem("theme", theme);
-  const btn = $("theme-toggle");
-  btn.textContent = theme === "dark" ? "☀️" : "🌙";
-  btn.title = theme === "dark" ? "Ganti ke tema terang" : "Ganti ke tema gelap";
+  try { localStorage.setItem("theme", theme); } catch {}
+  $("theme-toggle").title = theme === "dark" ? "Ganti ke tema terang" : "Ganti ke tema gelap";
 }
-
-applyTheme(getInitialTheme());
-
+let savedTheme = null;
+try { savedTheme = localStorage.getItem("theme"); } catch {}
+applyTheme(savedTheme === "light" ? "light" : "dark");
 $("theme-toggle").addEventListener("click", () => {
-  const current = document.documentElement.getAttribute("data-theme") || "dark";
-  applyTheme(current === "dark" ? "light" : "dark");
+  applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
 });
 
-/* ===== Sidebar Drawer ===== */
-function openSidebar() {
-  $("sidebar").classList.add("open");
-  $("backdrop").hidden = false;
-}
-
-function closeSidebar() {
-  $("sidebar").classList.remove("open");
-  $("backdrop").hidden = true;
-}
-
+/* ===== Sidebar ===== */
+function openSidebar() { $("sidebar").classList.add("open"); $("backdrop").hidden = false; }
+function closeSidebar() { $("sidebar").classList.remove("open"); $("backdrop").hidden = true; }
 $("open-sidebar").addEventListener("click", openSidebar);
 $("close-sidebar").addEventListener("click", closeSidebar);
 $("backdrop").addEventListener("click", closeSidebar);
 
-/* ===== Riwayat Sesi ===== */
+/* ===== Utilitas ===== */
+const icon = (id) => `<svg><use href="#${id}"/></svg>`;
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.cssText = "position:fixed;opacity:0;";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch { return false; }
+  }
+}
+
+function flash(btn, label) {
+  const old = btn.innerHTML;
+  btn.innerHTML = icon("i-copy") + label;
+  setTimeout(() => { btn.innerHTML = old; }, 1500);
+}
+
+/* ===== Markdown ringan (aman: semua teks di-escape lebih dulu) ===== */
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function inline(s) {
+  const codes = [];
+  s = s.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(`<code>${c}</code>`); return `\u0000C${codes.length - 1}\u0000`; });
+  s = s
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, "$1 ($2)")
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>");
+  return s.replace(/\u0000C(\d+)\u0000/g, (_, i) => codes[Number(i)]);
+}
+
+function md(src) {
+  const blocks = [];
+  const text = esc(src).replace(/```([\w+#.-]*)[ \t]*\n?([\s\S]*?)```/g, (_, lang, code) => {
+    blocks.push(
+      `<div class="codeblock"><div class="codebar"><span>${lang || "kode"}</span>` +
+      `<button type="button" data-copy>${icon("i-copy")}Salin</button></div>` +
+      `<pre><code>${code.replace(/\n+$/, "")}</code></pre></div>`
+    );
+    return `\u0000B${blocks.length - 1}\u0000`;
+  });
+
+  const out = [];
+  let list = null;
+  const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  const openList = (t) => { if (list !== t) { closeList(); out.push(`<${t}>`); list = t; } };
+
+  for (const line of text.split("\n")) {
+    let m;
+    if (/^\u0000B\d+\u0000$/.test(line.trim())) { closeList(); out.push(line.trim()); }
+    else if ((m = line.match(/^(#{1,3})\s+(.+)$/))) { closeList(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); }
+    else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { closeList(); out.push("<hr>"); }
+    else if ((m = line.match(/^&gt;\s?(.*)$/))) { closeList(); out.push(`<blockquote>${inline(m[1])}</blockquote>`); }
+    else if ((m = line.match(/^\s*[-*•]\s+(.+)$/))) { openList("ul"); out.push(`<li>${inline(m[1])}</li>`); }
+    else if ((m = line.match(/^\s*\d+[.)]\s+(.+)$/))) { openList("ol"); out.push(`<li>${inline(m[1])}</li>`); }
+    else if (line.trim() === "") { closeList(); }
+    else { closeList(); out.push(`<p>${inline(line)}</p>`); }
+  }
+  closeList();
+  return out.join("\n").replace(/\u0000B(\d+)\u0000/g, (_, i) => blocks[Number(i)]);
+}
+
+/* ===== Render pesan ===== */
+function scrollToBottom() { const c = $("chat"); c.scrollTop = c.scrollHeight; }
+
+function removeWelcome() { const w = document.querySelector(".welcome"); if (w) w.remove(); }
+
+function addUser(text) {
+  removeWelcome();
+  const d = document.createElement("div");
+  d.className = "msg user";
+  const b = document.createElement("div");
+  b.className = "bubble";
+  b.textContent = text;
+  d.appendChild(b);
+  $("chat-inner").appendChild(d);
+  scrollToBottom();
+}
+
+function addModel(loading = false) {
+  removeWelcome();
+  const d = document.createElement("div");
+  d.className = "msg model";
+  d.innerHTML = '<img class="avatar" src="logo.png" alt="" />';
+  const c = document.createElement("div");
+  c.className = "content";
+  if (loading) c.innerHTML = '<div class="typing" aria-label="Mengetik"><span></span><span></span><span></span></div>';
+  d.appendChild(c);
+  $("chat-inner").appendChild(d);
+  scrollToBottom();
+  return c;
+}
+
+function fillModel(el, text) {
+  el.innerHTML = md(text);
+  const actions = document.createElement("div");
+  actions.className = "msg-actions";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.innerHTML = icon("i-copy") + "Salin";
+  btn.addEventListener("click", async () => flash(btn, (await copyText(text)) ? "Tersalin" : "Gagal"));
+  actions.appendChild(btn);
+  el.appendChild(actions);
+}
+
+function addError(text) {
+  const d = document.createElement("div");
+  d.className = "msg err";
+  const b = document.createElement("div");
+  b.className = "bubble";
+  b.textContent = "⚠ " + text;
+  d.appendChild(b);
+  $("chat-inner").appendChild(d);
+  scrollToBottom();
+}
+
+$("chat-inner").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-copy]");
+  if (!btn) return;
+  const code = btn.closest(".codeblock").querySelector("code").textContent;
+  flash(btn, (await copyText(code)) ? "Tersalin" : "Gagal");
+});
+
+/* ===== Layar sambutan ===== */
+function showWelcome() {
+  $("chat-inner").innerHTML = `
+    <div class="welcome">
+      <div class="welcome-orb"><img src="logo.png" alt="Azura AI" /></div>
+      <h2 class="welcome-title">Halo, saya <span>Azura AI</span></h2>
+      <p class="welcome-sub">Asisten cerdas berwawasan luas. Tanyakan apa saja, dari ide kreatif dan kode hingga informasi terbaru.</p>
+      <div class="quick-grid">
+        ${SUGGESTIONS.map((s) => `
+          <button type="button" class="quick-chip" data-q="${s.q}">
+            ${icon(s.icon)}<span><b>${s.title}</b><small>${s.sub}</small></span>
+          </button>`).join("")}
+      </div>
+    </div>`;
+  document.querySelectorAll(".quick-chip").forEach((btn) =>
+    btn.addEventListener("click", () => { $("input").value = btn.dataset.q; $("form").requestSubmit(); })
+  );
+}
+
+/* ===== Riwayat sesi ===== */
+const MAX_SESSIONS = 100;
+let filterText = "";
+let confirmClear = false;
+sessions.forEach((s) => { if (!s.updated) s.updated = Number(s.id) || Date.now(); });
+
 function saveSessions() {
-  localStorage.setItem("azura_sessions", JSON.stringify(sessions.slice(0, 30)));
+  try {
+    localStorage.setItem("azura_sessions", JSON.stringify(sessions.slice(0, MAX_SESSIONS)));
+    localStorage.setItem("azura_current", currentId || "");
+  } catch {}
+}
+
+function groupLabel(ts) {
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const today = startOfDay(new Date());
+  const day = 86400000;
+  if (ts >= today) return "Hari ini";
+  if (ts >= today - day) return "Kemarin";
+  if (ts >= today - 7 * day) return "7 hari terakhir";
+  return "Lebih lama";
+}
+
+function renameSession(s, titleEl) {
+  const input = document.createElement("input");
+  input.className = "history-rename";
+  input.value = s.title;
+  input.maxLength = 60;
+  titleEl.replaceWith(input);
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = (save) => {
+    if (done) return;
+    done = true;
+    const v = input.value.trim();
+    if (save && v) { s.title = v; saveSessions(); }
+    renderHistory();
+  };
+  input.addEventListener("click", (e) => e.stopPropagation());
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") finish(true);
+    else if (e.key === "Escape") finish(false);
+  });
+  input.addEventListener("blur", () => finish(true));
+}
+
+function actionBtn(iconId, label, extra, handler) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "history-act " + extra;
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  b.innerHTML = icon(iconId);
+  b.addEventListener("click", (e) => { e.stopPropagation(); handler(); });
+  return b;
 }
 
 function renderHistory() {
   const list = $("history-list");
   list.innerHTML = "";
-  for (const s of sessions) {
+  const q = filterText.trim().toLowerCase();
+  const shown = [...sessions]
+    .sort((x, y) => y.updated - x.updated)
+    .filter((s) => !q || s.title.toLowerCase().includes(q) || s.messages.some((m) => m.text.toLowerCase().includes(q)));
+
+  if (shown.length === 0) {
+    list.innerHTML = `<div class="history-empty">${sessions.length ? "Tidak ada hasil." : "Belum ada percakapan."}</div>`;
+    return;
+  }
+  let lastGroup = "";
+  for (const s of shown) {
+    const g = groupLabel(s.updated);
+    if (g !== lastGroup) {
+      const gl = document.createElement("div");
+      gl.className = "history-group";
+      gl.textContent = g;
+      list.appendChild(gl);
+      lastGroup = g;
+    }
     const item = document.createElement("div");
     item.className = "history-item" + (s.id === currentId ? " active" : "");
-
-    const dot = document.createElement("span");
-    dot.className = "history-dot";
-
     const title = document.createElement("span");
     title.className = "history-title";
     title.textContent = s.title;
-
-    const del = document.createElement("button");
-    del.className = "history-del";
-    del.type = "button";
-    del.textContent = "✕";
-    del.title = "Hapus";
-    del.addEventListener("click", (e) => {
-      e.stopPropagation();
-      sessions = sessions.filter((x) => x.id !== s.id);
-      saveSessions();
-      if (currentId === s.id) startNewChat();
-      else renderHistory();
-    });
-
-    item.append(dot, title, del);
+    title.title = s.title;
+    item.append(
+      title,
+      actionBtn("i-pen", "Ubah nama", "", () => renameSession(s, title)),
+      actionBtn("i-trash", "Hapus percakapan", "danger", () => {
+        sessions = sessions.filter((x) => x.id !== s.id);
+        if (currentId === s.id) { currentId = null; riwayat = []; showWelcome(); }
+        saveSessions();
+        renderHistory();
+      })
+    );
     item.addEventListener("click", () => loadSession(s.id));
     list.appendChild(item);
   }
@@ -105,181 +311,116 @@ function renderHistory() {
 
 function loadSession(id) {
   const s = sessions.find((x) => x.id === id);
-  if (!s) return;
+  if (!s || busy) return;
   currentId = s.id;
   riwayat = [...s.messages];
   $("chat-inner").innerHTML = "";
   for (const m of riwayat) {
-    tambah(m.role === "user" ? "user" : "model", m.text);
+    if (m.role === "user") addUser(m.text);
+    else fillModel(addModel(), m.text);
   }
+  saveSessions();
   renderHistory();
   closeSidebar();
+  scrollToBottom();
 }
 
 function syncCurrentSession() {
   if (riwayat.length === 0) return;
-  const firstUser = riwayat.find((m) => m.role === "user");
-  const title = firstUser ? firstUser.text.slice(0, 42) : "Percakapan";
-  if (!currentId) {
-    currentId = Date.now().toString();
-    sessions.unshift({ id: currentId, title, messages: [...riwayat] });
+  const now = Date.now();
+  const existing = currentId && sessions.find((x) => x.id === currentId);
+  if (existing) {
+    existing.messages = [...riwayat];
+    existing.updated = now;
   } else {
-    const idx = sessions.findIndex((x) => x.id === currentId);
-    if (idx >= 0) sessions[idx].messages = [...riwayat];
+    const firstUser = riwayat.find((m) => m.role === "user");
+    const title = (firstUser ? firstUser.text : "Percakapan").replace(/\s+/g, " ").slice(0, 42);
+    currentId = now.toString();
+    sessions.unshift({ id: currentId, title, updated: now, messages: [...riwayat] });
   }
   saveSessions();
   renderHistory();
 }
 
-/* ===== Layar Pembuka Azura AI ===== */
-function showWelcome() {
-  $("chat-inner").innerHTML = `
-    <div class="welcome">
-      <div class="welcome-orb">
-        <img src="logo.png" alt="Logo Azura AI" />
-      </div>
-      <h2 class="welcome-title">Azura AI telah hadir</h2>
-      <p class="welcome-sub">Tampilan baru, responsif, dan siap mewujudkan ide terbaik Anda.</p>
-      <div class="quick-chips">
-        <button type="button" class="quick-chip" data-q="Bantu buat ide konten menarik hari ini">Ide konten</button>
-        <button type="button" class="quick-chip" data-q="Jelaskan konsep AI secara sederhana">Belajar AI</button>
-        <button type="button" class="quick-chip" data-q="Buatkan ringkasan berita teknologi terbaru">Berita teknologi</button>
-      </div>
-    </div>
-  `;
-  document.querySelectorAll(".quick-chip").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      $("input").value = btn.dataset.q;
-      $("form").requestSubmit();
-    });
-  });
-}
-
 function startNewChat() {
+  if (busy) return;
   currentId = null;
   riwayat = [];
   showWelcome();
+  saveSessions();
   renderHistory();
   closeSidebar();
   $("input").focus();
 }
 
-showWelcome();
-renderHistory();
+$("history-search").addEventListener("input", (e) => { filterText = e.target.value; renderHistory(); });
 
-/* ===== Markdown & Rendering ===== */
-const esc = (s) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-function md(s) {
-  const blocks = [];
-  let text = esc(s).replace(/```(?:\w+)?\n?([\s\S]*?)```/g, (_, code) => {
-    const idx = blocks.length;
-    blocks.push(`<pre><code>${code.trimEnd()}</code></pre>`);
-    return `\u0000BLOCK${idx}\u0000`;
-  });
-
-  text = text
-    .replace(/^### (.+)$/gm, "<h3>$1</h3>")
-    .replace(/^## (.+)$/gm, "<h2>$1</h2>")
-    .replace(/^# (.+)$/gm, "<h1>$1</h1>")
-    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|\s)\*([^*\n]+)\*(?=\s|$|[.,!?])/g, "$1<em>$2</em>");
-
-  const lines = text.split("\n");
-  const out = [];
-  let inList = false;
-
-  for (const line of lines) {
-    const li = line.match(/^\s*[-*]\s+(.+)$/);
-    if (li) {
-      if (!inList) {
-        out.push("<ul>");
-        inList = true;
-      }
-      out.push(`<li>${li[1]}</li>`);
-    } else {
-      if (inList) {
-        out.push("</ul>");
-        inList = false;
-      }
-      if (/^<(h[1-3]|pre)/.test(line) || /^\u0000BLOCK\d+\u0000$/.test(line.trim())) {
-        out.push(line);
-      } else if (line.trim() === "") {
-        out.push("");
-      } else {
-        out.push(`<p>${line}</p>`);
-      }
-    }
+$("clear-all").addEventListener("click", () => {
+  const btn = $("clear-all");
+  if (sessions.length === 0) return;
+  if (!confirmClear) {
+    confirmClear = true;
+    btn.textContent = "Yakin hapus?";
+    setTimeout(() => { confirmClear = false; btn.textContent = "Hapus semua"; }, 3000);
+    return;
   }
-  if (inList) out.push("</ul>");
+  confirmClear = false;
+  btn.textContent = "Hapus semua";
+  sessions = [];
+  currentId = null;
+  riwayat = [];
+  showWelcome();
+  saveSessions();
+  renderHistory();
+});
 
-  return out
-    .join("\n")
-    .replace(/\u0000BLOCK(\d+)\u0000/g, (_, i) => blocks[Number(i)]);
+/* ===== Pesan error ramah ===== */
+function friendlyError(err) {
+  const s = String(err);
+  if (/quota|429|rate.?limit|exceeded/i.test(s)) return "Kuota API habis atau terlalu banyak permintaan. Coba lagi beberapa saat lagi.";
+  if (/api key|api_key|permission|unauthenticated|403|401/i.test(s)) return "API key tidak valid atau tidak punya izin. Periksa api-key.txt, lalu build ulang.";
+  if (/belum dipasang/i.test(s)) return s;
+  if (/gagal terhubung|dns|network|connect|timed out/i.test(s)) return "Tidak dapat terhubung ke internet. Periksa koneksi Anda.";
+  if (/not found|404|model/i.test(s)) return "Model tidak ditemukan. Periksa nilai MODEL di src/main.js.";
+  return s;
 }
 
-function scrollToBottom() {
-  const chat = $("chat");
-  chat.scrollTop = chat.scrollHeight;
-}
-
-function tambah(cls, teks, isLoading = false) {
-  const welcome = document.querySelector(".welcome");
-  if (welcome) welcome.remove();
-  const d = document.createElement("div");
-  d.className = "msg " + cls;
-  if (isLoading) {
-    d.innerHTML = '<div class="typing" aria-label="Mengetik"><span></span><span></span><span></span></div>';
-  } else if (cls === "user" || cls === "err") {
-    d.textContent = teks;
-  } else {
-    d.innerHTML = md(teks);
-  }
-  $("chat-inner").appendChild(d);
-  scrollToBottom();
-  return d;
-}
-
-/* ===== Auto-resize Textarea ===== */
+/* ===== Input & kirim ===== */
 function resizeInput() {
   const el = $("input");
   el.style.height = "auto";
-  el.style.height = Math.min(el.scrollHeight, 140) + "px";
+  el.style.height = Math.min(el.scrollHeight, 160) + "px";
 }
-
 $("input").addEventListener("input", resizeInput);
 
-/* ===== Form Submit & Chat ===== */
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const teks = $("input").value.trim();
-  if (!teks) return;
+  if (!teks || busy) return;
 
+  busy = true;
   $("input").value = "";
   resizeInput();
-
-  tambah("user", teks);
+  addUser(teks);
   riwayat.push({ role: "user", text: teks });
-  const tunggu = tambah("model", "", true);
+  const tunggu = addModel(true);
   $("kirim").disabled = true;
 
   try {
     const jawab = await invoke("tanya_ai", {
       model: MODEL,
       system: SYSTEM,
-      cari: $("cari").checked,
       pesan: riwayat,
     });
     riwayat.push({ role: "model", text: jawab });
-    tunggu.innerHTML = md(jawab);
+    fillModel(tunggu, jawab);
     syncCurrentSession();
   } catch (err) {
     riwayat.pop();
-    tunggu.remove();
-    tambah("err", "⚠ " + err);
+    tunggu.closest(".msg").remove();
+    addError(friendlyError(err));
   } finally {
+    busy = false;
     $("kirim").disabled = false;
     scrollToBottom();
     $("input").focus();
@@ -287,11 +428,18 @@ $("form").addEventListener("submit", async (e) => {
 });
 
 $("input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
     $("form").requestSubmit();
   }
 });
-
 $("reset").addEventListener("click", startNewChat);
 $("new-chat-side").addEventListener("click", startNewChat);
+
+(function init() {
+  let last = "";
+  try { last = localStorage.getItem("azura_current") || ""; } catch {}
+  if (last && sessions.some((s) => s.id === last)) loadSession(last);
+  else showWelcome();
+  renderHistory();
+})();
