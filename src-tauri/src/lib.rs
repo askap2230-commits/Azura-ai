@@ -63,7 +63,7 @@ async fn gemini_get(path: String) -> Result<Value, String> {
     Ok(v)
 }
 
-/// Unduh video hasil Veo sebagai base64. Hanya host Google yang boleh,
+/// Unduh video hasil pembuat video sebagai base64. Hanya host Google yang boleh,
 /// supaya API key tidak bocor ke alamat lain.
 #[tauri::command]
 async fn gemini_download(uri: String) -> Result<String, String> {

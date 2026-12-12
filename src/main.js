@@ -6,7 +6,7 @@ const MODELS = {
   chat: "gemini-3.5-flash-lite",       // obrolan harian (cepat)
   pro: "gemini-3.1-pro-preview",       // Mode Pro (lebih teliti)
   image: "gemini-3.1-flash-image",     // pembuat & pengedit gambar
-  video: "veo-3.1-lite-generate-preview", // pembuat video (butuh akun berbayar)
+  video: "gemini-omni-1.1-flash",     // pembuat video (Gemini Omni Flash; pengganti Veo 3.1 yang sudah dimatikan 22 Okt 2026)
 };
 const MAX_FILE = 18 * 1024 * 1024; // batas total lampiran per pesan (inline)
 const MODE_INFO = {
@@ -489,6 +489,7 @@ function sourcesEl(sources, queries) {
 }
 
 function addError(text) {
+  document.querySelectorAll("#chat-inner .msg.err").forEach((el) => el.remove());
   const d = document.createElement("div");
   d.className = "msg err";
   const b = document.createElement("div");
@@ -670,7 +671,9 @@ $("clear-all").addEventListener("click", () => {
 /* ===== Pesan error ramah ===== */
 function friendlyError(err, mode) {
   const s = String(err);
-  if (mode === "video" && /billing|paid|permission|403|quota|429|not supported|not available|exceeded/i.test(s))
+  if (mode === "video" && /not found|404|is not supported/i.test(s))
+    return "Model video tidak ditemukan atau sudah dimatikan Google. Periksa MODELS.video di src/main.js. Detail: " + s;
+  if (mode === "video" && /billing|paid|permission|403|quota|429|not available|exceeded/i.test(s))
     return "Pembuatan video biasanya butuh API key dari akun berbayar (billing aktif) dan kuotanya terbatas. Detail: " + s;
   if (/quota|429|rate.?limit|exceeded/i.test(s)) return "Kuota API habis atau terlalu banyak permintaan. Coba lagi beberapa saat lagi.";
   if (/api key|api_key|permission|unauthenticated|403|401/i.test(s)) return "API key tidak valid atau tidak punya izin. Periksa kuncinya, lalu coba lagi.";
@@ -1267,47 +1270,81 @@ async function doImage(um, tunggu) {
   return { role: "model", text: text || "Nih hasilnya! ✨ Mau aku ubah bagian tertentu?", mood: mood || "bangga", media };
 }
 
-function findUri(o) {
+// Ambil blok video dari respons Interactions API (steps[].content[] atau output_video).
+function findVideo(o) {
   if (!o || typeof o !== "object") return null;
+  if (o.type === "video" && (o.data || o.uri)) return o;
+  if (o.output_video && (o.output_video.data || o.output_video.uri)) return o.output_video;
   for (const k of Object.keys(o)) {
-    const x = o[k];
-    if (typeof x === "string" && k === "uri" && x.startsWith("https://generativelanguage.googleapis.com/")) return x;
-    const r = findUri(x);
+    const r = findVideo(o[k]);
     if (r) return r;
   }
   return null;
 }
 
+// Nama file "files/ID" dari URI unduhan Files API.
+function fileNameFromUri(uri) {
+  const m = String(uri).match(/files\/([A-Za-z0-9_-]+)/);
+  return m ? "files/" + m[1] : null;
+}
+
 async function doVideo(um, tunggu) {
-  const inst = { prompt: um.text || "Video sinematik yang indah." };
-  const img = (um.media || []).find((a) => a.kind === "image");
-  if (img) {
-    const b = await mediaGet(img.id);
-    if (b) inst.image = { bytesBase64Encoded: await toB64(b), mimeType: img.mime };
+  const input = [];
+  for (const a of um.media || []) {
+    if (a.kind !== "image") continue;
+    const b = await mediaGet(a.id);
+    if (b) input.push({ type: "image", data: await toB64(b), mime_type: a.mime });
   }
-  setStatus(tunggu, "Mengirim permintaan video…");
-  const op = await invoke("gemini_post", {
-    path: `models/${MODELS.video}:predictLongRunning`,
-    body: { instances: [inst], parameters: { aspectRatio: "16:9" } },
-  });
-  if (!op.name) throw new Error("Server tidak mengembalikan ID tugas video.");
+  input.push({ type: "text", text: um.text || "Video sinematik yang indah." });
+
   const t0 = Date.now();
-  let res;
-  while (true) {
-    await new Promise((r) => setTimeout(r, 8000));
+  setStatus(tunggu, "Mengirim permintaan video…");
+  const tick = setInterval(() => {
     const secs = Math.round((Date.now() - t0) / 1000);
     setStatus(tunggu, `Lagi render video… ${secs} dtk (biasanya 1-3 menit)`);
-    res = await invoke("gemini_get", { path: op.name });
-    if (res.done) break;
-    if (secs > 600) throw new Error("Pembuatan video terlalu lama (lebih dari 10 menit). Coba lagi nanti.");
+  }, 1000);
+
+  let res;
+  try {
+    res = await invoke("gemini_post", {
+      path: "interactions",
+      body: {
+        model: MODELS.video,
+        input: input.length === 1 ? input[0].text : input,
+        response_format: { type: "video", aspect_ratio: "16:9", delivery: "uri" },
+      },
+    });
+  } finally {
+    clearInterval(tick);
   }
-  if (res.error) throw new Error(res.error.message || "Pembuatan video gagal.");
-  const uri = findUri(res.response || res);
-  if (!uri) throw new Error("Video tidak dihasilkan (mungkin diblokir filter keamanan). Coba ubah deskripsinya.");
-  setStatus(tunggu, "Mengunduh video…");
-  const b64 = await invoke("gemini_download", { uri });
+
+  if (res.status && res.status !== "completed")
+    throw new Error("Pembuatan video belum selesai (status: " + res.status + "). Coba lagi.");
+  const vid = findVideo(res);
+  if (!vid) throw new Error("Video tidak dihasilkan (mungkin diblokir filter keamanan). Coba ubah deskripsinya.");
+
+  let blob;
+  if (vid.data) {
+    blob = fromB64(vid.data, vid.mime_type || "video/mp4");
+  } else {
+    setStatus(tunggu, "Menyiapkan file video…");
+    const name = fileNameFromUri(vid.uri);
+    if (name) {
+      const t1 = Date.now();
+      while (true) {
+        const f = await invoke("gemini_get", { path: name });
+        if (f.state === "ACTIVE") break;
+        if (f.state === "FAILED") throw new Error("Pembuatan video gagal diproses di server.");
+        if (Date.now() - t1 > 120000) throw new Error("Video terlalu lama disiapkan. Coba lagi nanti.");
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    }
+    setStatus(tunggu, "Mengunduh video…");
+    const b64 = await invoke("gemini_download", { uri: vid.uri });
+    blob = fromB64(b64, "video/mp4");
+  }
   const id = uid();
-  await mediaPut(id, fromB64(b64, "video/mp4"));
+  await mediaPut(id, blob);
   return { role: "model", text: "Videonya udah jadi! 🎬 Cek di bawah ya.", mood: "bangga", media: [{ id, name: "video-azura.mp4", mime: "video/mp4", kind: "video", gen: true }] };
 }
 

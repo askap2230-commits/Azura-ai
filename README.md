@@ -1,4 +1,4 @@
-# Azura AI v0.7.0
+# Azura AI v0.8.1
 
 Asisten AI desktop & Android berbasis **Tauri v2** + **Gemini API**.
 
@@ -22,7 +22,7 @@ Ketuk ikon gelombang di samping tombol kirim (atau **+ → Mode suara**) lalu bi
 ## Baru di v0.6.0
 Semua fitur ada di satu tombol **+** (kiri bawah kotak chat); tombol kirim pindah ke kanan.
 - **Lampiran**: foto, video, PDF, teks/CSV/kode, audio (tempel dengan Ctrl+V atau seret ke jendela juga bisa). Batas total ±18 MB per pesan.
-- **Buat gambar** (Nano Banana) dan **buat video** (Veo, butuh API key akun berbayar). Gambar bisa diedit lewat tombol "Ubah gambar ini".
+- **Buat gambar** (Nano Banana) dan **buat video** (Gemini Omni Flash, butuh API key akun berbayar). Gambar bisa diedit lewat tombol "Ubah gambar ini".
 - **Pencarian web** (Google Search grounding) dengan daftar sumber.
 - **Mode Pro**: model lebih kuat + pencarian web + eksekusi kode + aturan verifikasi. Lebih teliti, **bukan jaminan 100% akurat**.
 - **Mode Curhat**: didengerin dulu, tanpa ceramah. Ada aturan keamanan untuk tanda krisis.
