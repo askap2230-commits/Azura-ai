@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div class="bg" aria-hidden="true"><span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span></div>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
       <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
@@ -28,7 +29,7 @@
     </defs>
   </svg>
 
-  <div id="backdrop" class="backdrop" hidden></div>
+  <div id="backdrop" class="backdrop"></div>
 
   <aside id="sidebar" class="sidebar" aria-label="Riwayat percakapan">
     <div class="sidebar-top">
@@ -53,7 +54,7 @@
     <div id="history-list" class="history-list"></div>
 
     <div class="sidebar-foot">
-      <span>Azura AI &middot; v0.4.1</span>
+      <span>Azura AI &middot; v0.5.0</span>
       <button type="button" id="clear-all" class="clear-btn">Hapus semua</button>
     </div>
   </aside>

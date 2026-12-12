@@ -37,22 +37,50 @@ let busy = false;
   }
 })();
 
-/* ===== Tema ===== */
-function applyTheme(theme) {
-  document.documentElement.setAttribute("data-theme", theme);
-  try { localStorage.setItem("theme", theme); } catch {}
+/* ===== Tema (gelap / terang, transisi halus) ===== */
+const root = document.documentElement;
+const mqDark = window.matchMedia("(prefers-color-scheme: dark)");
+const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function applyTheme(theme, persist = true) {
+  root.setAttribute("data-theme", theme);
+  if (persist) { try { localStorage.setItem("theme", theme); } catch {} }
   $("theme-toggle").title = theme === "dark" ? "Ganti ke tema terang" : "Ganti ke tema gelap";
 }
-let savedTheme = null;
-try { savedTheme = localStorage.getItem("theme"); } catch {}
-applyTheme(savedTheme === "light" ? "light" : "dark");
+
+function savedTheme() {
+  try { const t = localStorage.getItem("theme"); return t === "light" || t === "dark" ? t : null; } catch { return null; }
+}
+
+applyTheme(savedTheme() || (mqDark.matches ? "dark" : "light"), false);
+if (mqDark.addEventListener) {
+  mqDark.addEventListener("change", (e) => { if (!savedTheme()) applyTheme(e.matches ? "dark" : "light", false); });
+}
+
 $("theme-toggle").addEventListener("click", () => {
-  applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  const change = () => applyTheme(next);
+  if (document.startViewTransition && !reduceMotion()) {
+    const r = $("theme-toggle").getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const t = document.startViewTransition(change);
+    t.ready
+      .then(() => root.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] },
+        { duration: 650, easing: "cubic-bezier(.22,.8,.24,1)", pseudoElement: "::view-transition-new(root)" }
+      ))
+      .catch(() => {});
+  } else {
+    root.classList.add("theme-anim");
+    change();
+    setTimeout(() => root.classList.remove("theme-anim"), 650);
+  }
 });
 
 /* ===== Sidebar ===== */
-function openSidebar() { $("sidebar").classList.add("open"); $("backdrop").hidden = false; }
-function closeSidebar() { $("sidebar").classList.remove("open"); $("backdrop").hidden = true; }
+function openSidebar() { $("sidebar").classList.add("open"); $("backdrop").classList.add("show"); }
+function closeSidebar() { $("sidebar").classList.remove("open"); $("backdrop").classList.remove("show"); }
 $("open-sidebar").addEventListener("click", openSidebar);
 $("close-sidebar").addEventListener("click", closeSidebar);
 $("backdrop").addEventListener("click", closeSidebar);
@@ -159,8 +187,12 @@ function addModel(loading = false) {
   return c;
 }
 
-function fillModel(el, text) {
+function fillModel(el, text, animate = true) {
   el.innerHTML = md(text);
+  if (animate) {
+    [...el.children].forEach((c, i) => c.style.setProperty("--i", Math.min(i, 14)));
+    el.classList.add("reveal");
+  }
   const actions = document.createElement("div");
   actions.className = "msg-actions";
   const btn = document.createElement("button");
@@ -197,8 +229,8 @@ function showWelcome() {
       <h2 class="welcome-title">Halo, saya <span>Azura AI</span></h2>
       <p class="welcome-sub">Asisten cerdas berwawasan luas. Tanyakan apa saja, dari ide kreatif dan kode hingga informasi terbaru.</p>
       <div class="quick-grid">
-        ${SUGGESTIONS.map((s) => `
-          <button type="button" class="quick-chip" data-q="${s.q}">
+        ${SUGGESTIONS.map((s, i) => `
+          <button type="button" class="quick-chip" style="--i:${i}" data-q="${s.q}">
             ${icon(s.icon)}<span><b>${s.title}</b><small>${s.sub}</small></span>
           </button>`).join("")}
       </div>
@@ -317,7 +349,7 @@ function loadSession(id) {
   $("chat-inner").innerHTML = "";
   for (const m of riwayat) {
     if (m.role === "user") addUser(m.text);
-    else fillModel(addModel(), m.text);
+    else fillModel(addModel(), m.text, false);
   }
   saveSessions();
   renderHistory();

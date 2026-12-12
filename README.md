@@ -1,10 +1,12 @@
-# Azura AI v0.4.1
+# Azura AI v0.5.0
 
 Asisten AI desktop & Android berbasis **Tauri v2** + **Gemini API**.
 
 ## Fitur
-- Antarmuka modern: sidebar riwayat tetap di desktop, drawer di layar kecil
-- Tema gelap / terang (tersimpan otomatis)
+- Desain **Liquid Glass**: panel kaca tembus pandang dengan blur, kilau, dan latar cahaya bergerak
+- Tema gelap / terang dengan transisi lingkaran halus (mengikuti tema sistem pada pembukaan pertama, lalu tersimpan)
+- Animasi halus: pesan muncul bertahap, drawer, kartu, dan tombol (otomatis mati jika sistem memilih "kurangi gerakan")
+- Sidebar riwayat melayang di desktop, drawer di layar kecil
 - Markdown ringan (judul, daftar, kutipan, kode) dengan tombol **Salin**
 - Riwayat percakapan tersimpan lokal (maks. 100): dikelompokkan per hari, bisa dicari, diubah namanya, dan dihapus
 - Percakapan terakhir dibuka otomatis saat aplikasi dijalankan lagi
@@ -34,7 +36,7 @@ Hasil: `src-tauri/target/release/bundle/`
 2. Repo → **Settings → Actions → General → Workflow permissions** → *Read and write*
 3. Jalankan lewat tab **Actions → Build Azura AI → Run workflow**, atau:
    ```bash
-   git tag v0.4.1 && git push origin v0.4.1
+   git tag v0.5.0 && git push origin v0.5.0
    ```
 
 ## Catatan
