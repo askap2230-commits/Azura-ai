@@ -55,12 +55,13 @@ jobs:
         with:
           tagName: app-v__VERSION__
           releaseName: 'Azura AI v__VERSION__'
-          releaseBody: 'Unduh installer sesuai sistem operasi kamu di bagian Assets.'
+          releaseBody: 'Unduh installer desktop atau Azura-AI.apk untuk Android di bagian Assets.'
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
 
   build-android:
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -91,17 +92,25 @@ jobs:
 
       - run: npm install
 
-      - name: Buat ikon dari logo
-        run: npx tauri icon app-icon.png
+      - name: Inisialisasi Android & Pasang Ikon Azura AI
+        run: |
+          npx tauri android init
+          npx tauri icon app-icon.png
 
-      - name: Inisialisasi & Build APK Android
+      - name: Build APK Android
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          npx tauri android init
           npx tauri android build --apk --target aarch64 --debug
+          APK_FILE=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          echo "APK ditemukan: $APK_FILE"
+          cp "$APK_FILE" Azura-AI.apk
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload Azura-AI.apk ke GitHub Releases
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          name: azura-ai-android-apk
-          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          tag_name: app-v0.2.0
+          name: Azura AI v0.2.0
+          files: Azura-AI.apk
