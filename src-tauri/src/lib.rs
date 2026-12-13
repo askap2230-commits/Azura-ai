@@ -1,7 +1,8 @@
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use tauri::{AppHandle, Emitter};
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -135,26 +136,35 @@ fn open_external(app: AppHandle, url: String) -> Result<(), String> {
         .map_err(|e| format!("Gagal membuka browser: {e}"))
 }
 
-/// Alamat azura://... yang membuka aplikasi saat pertama kali dijalankan (jika ada).
+/// Alamat azura://... terakhir yang membuka aplikasi (disimpan di sini supaya tidak hilang
+/// kalau event terlewat saat aplikasi di latar belakang).
+#[derive(Default)]
+struct LastUrl(Mutex<Option<String>>);
+
 #[tauri::command]
-fn auth_initial_url(app: AppHandle) -> Option<String> {
-    app.deep_link()
-        .get_current()
-        .ok()
-        .flatten()
-        .and_then(|v| v.into_iter().next())
-        .map(|u| u.to_string())
+fn auth_initial_url(app: AppHandle, last: State<'_, LastUrl>) -> Result<Option<String>, String> {
+    if let Some(u) = last.0.lock().map_err(|e| e.to_string())?.clone() {
+        return Ok(Some(u));
+    }
+    let cur = app.deep_link().get_current().map_err(|e| e.to_string())?;
+    Ok(cur.and_then(|v| v.into_iter().next()).map(|u| u.to_string()))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(LastUrl::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
         .setup(|app| {
             let handle = app.handle().clone();
             app.deep_link().on_open_url(move |event| {
                 let urls: Vec<String> = event.urls().into_iter().map(|u| u.to_string()).collect();
+                if let Some(st) = handle.try_state::<LastUrl>() {
+                    if let Ok(mut g) = st.0.lock() {
+                        *g = urls.first().cloned();
+                    }
+                }
                 let _ = handle.emit("auth-callback", urls);
             });
             Ok(())

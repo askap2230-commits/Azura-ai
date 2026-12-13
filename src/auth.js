@@ -8,7 +8,7 @@
   const ON = !!(cfg.url && cfg.anonKey && !/^ISI_/.test(cfg.url) && !/^ISI_/.test(cfg.anonKey));
   const BASE = ON ? String(cfg.url).replace(/\/+$/, "") : "";
   const REDIRECT = "azura://auth-callback";
-  const K = { auth: "azura_auth", pkce: "azura_pkce", sync: "azura_synced", owner: "azura_owner", seen: "azura_auth_seen" };
+  const K = { auth: "azura_auth", pkce: "azura_pkce", sync: "azura_synced", owner: "azura_owner", seen: "azura_auth_seen", pending: "azura_auth_pending" };
   const $a = (id) => document.getElementById(id);
 
   const store = {
@@ -20,6 +20,7 @@
   let auth = store.get(K.auth, null); // { access_token, refresh_token, expires_at, user:{id,email} }
   let ready = false;                  // true setelah tarik data pertama selesai (berhasil atau gagal)
   let pushing = false, pushAgain = false, pushTimer = null;
+  let evCount = 0, listenErr = "";
   let mode = "masuk";                 // masuk | daftar | lupa | baru
 
   // ---------- util ----------
@@ -339,6 +340,7 @@
       const verifier = b64url(rnd);
       const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
       store.set(K.pkce, verifier);
+      store.set(K.pending, Date.now());
       const url = BASE + "/auth/v1/authorize?provider=google"
         + "&redirect_to=" + encodeURIComponent(REDIRECT)
         + "&code_challenge=" + challenge + "&code_challenge_method=s256";
@@ -352,6 +354,7 @@
     if (!raw || !ON) return;
     if (store.get(K.seen, "") === raw) return;
     store.set(K.seen, raw);
+    store.del(K.pending);
     let u;
     try { u = new URL(raw); } catch { return; }
     const q = u.searchParams;
@@ -377,6 +380,21 @@
         } else await afterLogin();
       }
     } catch (e) { msg(e.message); }
+  }
+
+  // Saat kembali dari browser: ambil alamat balasan secara aktif, jangan hanya menunggu event.
+  async function checkPending() {
+    const t = store.get(K.pending, 0);
+    if (!t || Date.now() - t > 10 * 60 * 1000) return;
+    let url = null, err = "";
+    try { url = await invoke("auth_initial_url"); } catch (e) { err = String(e); }
+    if (url && url !== store.get(K.seen, "")) { handleCallback([url]); return; }
+    await new Promise((r) => setTimeout(r, 1500));
+    if (!store.get(K.pending, 0)) return; // sudah diproses lewat event
+    show($a("auth"), true);
+    msg("Belum menerima balasan dari browser. Coba lagi. (diagnostik: event=" + evCount
+      + ", alamat=" + (url ? "sudah dipakai" : "kosong") + (err ? ", perintah=" + err : "")
+      + (listenErr ? ", listen=" + listenErr : "") + ")");
   }
 
   // ---------- keluar ----------
@@ -413,15 +431,20 @@
     });
     $a("acc-logout").addEventListener("click", logout);
     document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") checkPending();
       if (document.visibilityState === "visible" && auth && ready) pull().then(push).catch(() => {});
     });
+    window.addEventListener("focus", checkPending);
   }
 
   async function start() {
     if (!ON) return;
     bind();
     const ev = window.__TAURI__ && window.__TAURI__.event;
-    if (ev && ev.listen) ev.listen("auth-callback", (e) => handleCallback(e.payload));
+    if (ev && ev.listen) {
+      ev.listen("auth-callback", (e) => { evCount++; handleCallback(e.payload); })
+        .catch((err) => { listenErr = String(err); });
+    } else listenErr = "API event tidak tersedia";
     try {
       const first = await invoke("auth_initial_url");
       if (first) handleCallback([first]);
