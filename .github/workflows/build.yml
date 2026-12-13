@@ -130,6 +130,10 @@ jobs:
           MANIFEST=src-tauri/gen/android/app/src/main/AndroidManifest.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <application|' "$MANIFEST"
           grep -n "RECORD_AUDIO" "$MANIFEST"
+          # Login Google: izinkan alamat azura://auth-callback membuka aplikasi
+          grep -q 'android:launchMode' "$MANIFEST" || sed -i 's|<activity|<activity android:launchMode="singleTask"|' "$MANIFEST"
+          sed -i 's|</activity>|        <intent-filter>\n            <action android:name="android.intent.action.VIEW" />\n            <category android:name="android.intent.category.DEFAULT" />\n            <category android:name="android.intent.category.BROWSABLE" />\n            <data android:scheme="azura" />\n        </intent-filter>\n    </activity>|' "$MANIFEST"
+          grep -n 'azura' "$MANIFEST" || true
 
       - name: Build & Sign APK Android Ramping
         env:

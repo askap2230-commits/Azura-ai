@@ -1,4 +1,4 @@
-# Azura AI v0.8.1
+# Azura AI v0.9.0
 
 Asisten AI desktop & Android berbasis **Tauri v2** + **Gemini API**.
 
@@ -66,3 +66,6 @@ Hasil: `src-tauri/target/release/bundle/`
 - Klik chip sumber web menyalin tautannya (membuka browser belum dipasang).
 - Gambar/video buatan dan lampiran disimpan lokal di IndexedDB, ikut terhapus saat percakapan dihapus.
 - Naikkan versi di `package.json`, `src-tauri/Cargo.toml`, dan `src-tauri/tauri.conf.json` bersamaan.
+
+## Catatan v0.8.2
+Fitur video dimatikan (butuh API berbayar). Untuk menyalakan lagi: ubah `VIDEO_AKTIF` menjadi `true` di bagian atas `src/main.js`.

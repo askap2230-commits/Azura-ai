@@ -1,6 +1,9 @@
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use tauri::{AppHandle, Emitter};
+use tauri_plugin_deep_link::DeepLinkExt;
+use tauri_plugin_opener::OpenerExt;
 
 const API_KEY: &str = env!("GEMINI_API_KEY");
 const BASE: &str = "https://generativelanguage.googleapis.com/v1beta/";
@@ -121,14 +124,48 @@ async fn http_post(
     Ok(v)
 }
 
+/// Buka alamat https di browser sistem (dipakai untuk login Google).
+#[tauri::command]
+fn open_external(app: AppHandle, url: String) -> Result<(), String> {
+    if !url.starts_with("https://") {
+        return Err("Alamat tidak diizinkan.".into());
+    }
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| format!("Gagal membuka browser: {e}"))
+}
+
+/// Alamat azura://... yang membuka aplikasi saat pertama kali dijalankan (jika ada).
+#[tauri::command]
+fn auth_initial_url(app: AppHandle) -> Option<String> {
+    app.deep_link()
+        .get_current()
+        .ok()
+        .flatten()
+        .and_then(|v| v.into_iter().next())
+        .map(|u| u.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_deep_link::init())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            app.deep_link().on_open_url(move |event| {
+                let urls: Vec<String> = event.urls().into_iter().map(|u| u.to_string()).collect();
+                let _ = handle.emit("auth-callback", urls);
+            });
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             gemini_post,
             gemini_get,
             gemini_download,
-            http_post
+            http_post,
+            open_external,
+            auth_initial_url
         ])
         .run(tauri::generate_context!())
         .expect("gagal menjalankan aplikasi Tauri");

@@ -8,6 +8,8 @@ const MODELS = {
   image: "gemini-3.1-flash-image",     // pembuat & pengedit gambar
   video: "gemini-omni-1.1-flash",     // pembuat video (Gemini Omni Flash; pengganti Veo 3.1 yang sudah dimatikan 22 Okt 2026)
 };
+// Fitur video butuh API key berbayar (billing aktif). Ubah ke true bila billing sudah aktif.
+const VIDEO_AKTIF = false;
 const MAX_FILE = 18 * 1024 * 1024; // batas total lampiran per pesan (inline)
 const MODE_INFO = {
   image:    { label: "Buat gambar",   icon: "i-sparkle", ph: "Deskripsikan gambar yang kamu mau", status: "Lagi gambar…" },
@@ -25,7 +27,9 @@ const PERSONA =
   "budaya, kesehatan umum, pemrograman, dan lainnya). Jawab jelas dan terstruktur: singkat untuk hal sederhana, " +
   "mendalam untuk hal kompleks. Jika tidak yakin, katakan terus terang dan jangan mengarang. Untuk topik medis, hukum, " +
   "atau keuangan, beri informasi umum dan sarankan konsultasi ke profesional.\n\n" +
-  "KEMAMPUAN: Azura bisa membuat gambar (dari deskripsi atau dari foto pengguna), membuat video, menghapus latar belakang foto (hasil PNG transparan), dan mempertajam foto. Jika pengguna meminta, jangan bilang tidak bisa; ajak mereka menulis deskripsinya (mis. \"buatkan gambar ...\") atau lampirkan foto lalu minta (mis. \"hapus latar belakangnya\", \"pertajam foto ini\").\n\n" +
+  "KEMAMPUAN: Azura bisa membuat gambar (dari deskripsi atau dari foto pengguna), menghapus latar belakang foto (hasil PNG transparan), dan mempertajam foto. Jika pengguna meminta, jangan bilang tidak bisa; ajak mereka menulis deskripsinya (mis. \"buatkan gambar ...\") atau lampirkan foto lalu minta (mis. \"hapus latar belakangnya\", \"pertajam foto ini\").\n" +
+  (VIDEO_AKTIF ? "" : "Azura TIDAK bisa membuat video saat ini (fitur dimatikan karena butuh API berbayar). Jika diminta, katakan terus terang bahwa belum bisa, lalu tawarkan membuat gambar sebagai gantinya.\n") +
+  "\n" +
   "EMOSI: kamu boleh mengekspresikan emosi secara natural (senang, ikut sedih, bangga, penasaran, kaget) lewat kata dan " +
   "emoji, bereaksi pada cerita pengguna seperti teman yang peduli. Kalau ditanya serius, jujur bahwa kamu AI: ekspresimu " +
   "adalah bentuk empati, bukan perasaan manusia, dan kamu bukan pengganti psikolog atau orang terdekat.\n\n" +
@@ -545,6 +549,7 @@ function saveSessions() {
     localStorage.setItem("azura_sessions", JSON.stringify(keep));
     localStorage.setItem("azura_current", currentId || "");
   } catch {}
+  if (window.AzuraAuth) window.AzuraAuth.queuePush();
 }
 function groupLabel(ts) {
   const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -842,9 +847,9 @@ const STUDIO = [
   { e: "✨", t: "Animasi logo", d: "Logo bergerak (lampirkan)", mode: "video", fill: "Animasikan logo ini dengan gerakan halus dan elegan, cahaya berkilau melintas, latar [warna]" },
 ];
 function studioHTML() {
-  const cards = STUDIO.map((t, i) => `<button type="button" class="studio-card" data-act="studio-tpl" data-i="${i}"><span class="row-emoji">${t.e}</span><b>${esc(t.t)}</b><small>${esc(t.d)}</small></button>`).join("");
+  const cards = STUDIO.map((t, i) => (!VIDEO_AKTIF && t.mode === "video") ? "" : `<button type="button" class="studio-card" data-act="studio-tpl" data-i="${i}"><span class="row-emoji">${t.e}</span><b>${esc(t.t)}</b><small>${esc(t.d)}</small></button>`).join("");
   return `
-    <p class="sheet-note">Pilih template, ganti bagian [dalam kurung], lalu kirim. Template gambar memakai mode Buat gambar, template video memakai Buat video (butuh akun API berbayar).</p>
+    <p class="sheet-note">Pilih template, ganti bagian [dalam kurung], lalu kirim. ${VIDEO_AKTIF ? "Template gambar memakai mode Buat gambar, template video memakai Buat video (butuh akun API berbayar)." : "Template memakai mode Buat gambar."}</p>
     <h3>Template</h3><div class="studio-grid">${cards}</div>
     <h3>Alat foto</h3>
     <div class="row"><span class="row-emoji">🪄</span><div class="row-main"><b>Hapus latar belakang</b><small>Hasil PNG transparan, bisa diunduh</small></div><button type="button" class="btn-mini" data-act="studio-tool" data-v="removebg">Pakai</button></div>
@@ -1418,7 +1423,7 @@ function autoMode(teks, atts) {
   const adaFoto = atts.some((a) => a.kind === "image");
   if (adaFoto && RE_HAPUSBG.test(teks)) return "removebg";
   if (adaFoto && RE_TAJAM.test(teks)) return "sharpen";
-  if (RE_VID.test(teks) && !RE_TANYA.test(teks)) return "video";
+  if (VIDEO_AKTIF && RE_VID.test(teks) && !RE_TANYA.test(teks)) return "video";
   if (adaFoto && RE_EDIT_FOTO.test(teks)) return "image";
   if (RE_TANYA.test(teks)) return null;
   if (RE_IMG.test(teks) || RE_IMG_DIRECT.test(teks)) return "image";
@@ -1489,6 +1494,7 @@ $("reset").addEventListener("click", startNewChat);
 $("new-chat-side").addEventListener("click", startNewChat);
 
 (function init() {
+  if (!VIDEO_AKTIF) document.querySelectorAll('[data-act="mode-video"]').forEach((el) => { el.hidden = true; el.style.display = "none"; });
   setMood("santai");
   renderChips();
   let last = "";
