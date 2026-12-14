@@ -2,12 +2,42 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_opener::OpenerExt;
 
 const API_KEY: &str = env!("GEMINI_API_KEY");
 const BASE: &str = "https://generativelanguage.googleapis.com/v1beta/";
+
+
+fn is_safe_url(url: &str, allow_local: bool) -> Result<(), String> {
+    let lower = url.to_ascii_lowercase();
+    if lower.contains("169.254.") || lower.contains("0.0.0.0") || lower.contains("[::1]") || lower.contains("metadata.google.internal") {
+        return Err("Alamat diblokir demi keamanan jaringan.".into());
+    }
+    let lokal = ["http://localhost", "http://127.0.0.1", "http://10.0.2.2"]
+        .iter()
+        .any(|p| lower.starts_with(p));
+    if lower.starts_with("https://") {
+        return Ok(());
+    }
+    if allow_local && lokal {
+        return Ok(());
+    }
+    Err(if allow_local {
+        "Alamat harus diawali https:// (http:// hanya untuk localhost).".into()
+    } else {
+        "Alamat harus diawali https://.".into()
+    })
+}
+
+fn http_client(secs: u64) -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(secs))
+        .build()
+        .map_err(|e| format!("Gagal inisialisasi klien HTTP: {e}"))
+}
 
 fn cek_key() -> Result<(), String> {
     if API_KEY.is_empty() || API_KEY.starts_with("ISI_") {
@@ -96,13 +126,8 @@ async fn http_post(
     headers: HashMap<String, String>,
     body: Value,
 ) -> Result<Value, String> {
-    let lokal = ["http://localhost", "http://127.0.0.1", "http://10.0.2.2"]
-        .iter()
-        .any(|p| url.starts_with(p));
-    if !url.starts_with("https://") && !lokal {
-        return Err("Alamat harus diawali https:// (http:// hanya untuk localhost).".into());
-    }
-    let mut req = reqwest::Client::new().post(&url).json(&body);
+    is_safe_url(&url, true)?;
+    let mut req = http_client(180)?.post(&url).json(&body);
     for (k, v) in headers {
         req = req.header(k, v);
     }
@@ -123,6 +148,130 @@ async fn http_post(
         return Err(m);
     }
     Ok(v)
+}
+
+
+/// GET JSON ke layanan lain (untuk polling status antrean video AI seperti fal.ai).
+#[tauri::command]
+async fn http_get(url: String, headers: HashMap<String, String>) -> Result<Value, String> {
+    is_safe_url(&url, true)?;
+    let mut req = http_client(60)?.get(&url);
+    for (k, v) in headers {
+        req = req.header(k, v);
+    }
+    let res = req
+        .send()
+        .await
+        .map_err(|e| format!("Gagal terhubung: {e}"))?;
+    let status = res.status();
+    let teks = res.text().await.map_err(|e| format!("Respons tidak valid: {e}"))?;
+    let v: Value = serde_json::from_str(&teks).unwrap_or_else(|_| json!({ "text": teks }));
+    if !status.is_success() {
+        let m = v["error"]["message"]
+            .as_str()
+            .or_else(|| v["error"].as_str())
+            .or_else(|| v["detail"].as_str())
+            .or_else(|| v["message"].as_str())
+            .map(String::from)
+            .unwrap_or_else(|| format!("Server membalas status {status}."));
+        return Err(m);
+    }
+    Ok(v)
+}
+
+/// Unduh berkas biner (seperti video MP4) dari URL https:// menjadi base64.
+#[tauri::command]
+async fn http_download(url: String, headers: Option<HashMap<String, String>>) -> Result<String, String> {
+    is_safe_url(&url, true)?;
+    let mut req = http_client(120)?.get(&url);
+    if let Some(hdrs) = headers {
+        for (k, v) in hdrs {
+            req = req.header(k, v);
+        }
+    }
+    let res = req
+        .send()
+        .await
+        .map_err(|e| format!("Gagal terhubung: {e}"))?;
+    if !res.status().is_success() {
+        return Err(format!("Gagal mengunduh berkas ({}).", res.status()));
+    }
+    let bytes = res.bytes().await.map_err(|e| format!("Gagal membaca berkas: {e}"))?;
+    if bytes.len() > 100 * 1024 * 1024 {
+        return Err("Ukuran berkas melebihi batas aman 100 MB.".into());
+    }
+    Ok(STANDARD.encode(bytes))
+}
+
+
+/// Panggil Gradio Space di Hugging Face ZeroGPU secara aman.
+/// Hanya mengizinkan domain https://*.hf.space agar token HF tidak pernah bocor ke domain lain.
+#[tauri::command]
+async fn hf_gradio_call(
+    space_url: String,
+    api_name: String,
+    data: Value,
+    hf_token: Option<String>,
+) -> Result<Value, String> {
+    let base = space_url.trim().trim_end_matches('/');
+    let host_part = base.strip_prefix("https://").ok_or("URL Space harus diawali https://.")?;
+    let host_only = host_part.split('/').next().unwrap_or("");
+    if !host_only.ends_with(".hf.space") || host_only.contains('@') || host_only.contains(' ') {
+        return Err("URL harus berupa domain resmi Hugging Face Space (*.hf.space).".into());
+    }
+    let fn_clean = api_name.trim().trim_start_matches('/');
+    if fn_clean.is_empty() || fn_clean.contains("..") || fn_clean.contains('/') {
+        return Err("Nama endpoint Gradio tidak valid.".into());
+    }
+
+    let client = http_client(240)?;
+    let post_url = format!("https://{host_only}/gradio_api/call/{fn_clean}");
+    let mut req = client.post(&post_url).json(&json!({ "data": data }));
+    if let Some(tok) = hf_token.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        req = req.header("Authorization", format!("Bearer {tok}"));
+    }
+
+    let res = req.send().await.map_err(|e| format!("Gagal terhubung ke Hugging Face Space: {e}"))?;
+    let status = res.status();
+    let body_text = res.text().await.map_err(|e| format!("Respons Space tidak valid: {e}"))?;
+    let v: Value = serde_json::from_str(&body_text).unwrap_or_else(|_| json!({ "raw": body_text }));
+    if !status.is_success() {
+        return Err(format!("Space menolak permintaan ({status}). Cek kuota harian atau token HF."));
+    }
+    let event_id = v["event_id"]
+        .as_str()
+        .ok_or("Space tidak mengembalikan event_id.")?;
+
+    let get_url = format!("https://{host_only}/gradio_api/call/{fn_clean}/{event_id}");
+    let mut greq = client.get(&get_url);
+    if let Some(tok) = hf_token.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        greq = greq.header("Authorization", format!("Bearer {tok}"));
+    }
+    let gres = greq.send().await.map_err(|e| format!("Gagal mengambil hasil dari Space: {e}"))?;
+    if !gres.status().is_success() {
+        return Err(format!("Gagal mengambil hasil video ({}).", gres.status()));
+    }
+    let sse = gres.text().await.map_err(|e| format!("Gagal membaca stream Space: {e}"))?;
+
+    // Parse SSE lines for "event: error" or "event: complete"
+    let mut last_event = "";
+    for line in sse.lines() {
+        let l = line.trim();
+        if let Some(ev) = l.strip_prefix("event:") {
+            last_event = ev.trim();
+        } else if let Some(d) = l.strip_prefix("data:") {
+            let payload = d.trim();
+            if last_event == "error" {
+                return Err(format!("Antrean ZeroGPU penuh atau gagal: {payload}"));
+            }
+            if last_event == "complete" {
+                let parsed: Value = serde_json::from_str(payload)
+                    .map_err(|_| "Format hasil video Space tidak dikenali.".to_string())?;
+                return Ok(json!({ "base": format!("https://{host_only}"), "data": parsed }));
+            }
+        }
+    }
+    Err("Proses video di Space selesai tanpa hasil (coba ulangi beberapa saat lagi).".into())
 }
 
 /// Buka alamat https di browser sistem (dipakai untuk login Google).
@@ -174,6 +323,9 @@ pub fn run() {
             gemini_get,
             gemini_download,
             http_post,
+            http_get,
+            http_download,
+            hf_gradio_call,
             open_external,
             auth_initial_url
         ])

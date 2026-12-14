@@ -9,7 +9,7 @@ const MODELS = {
   video: "gemini-omni-1.1-flash",     // pembuat video (Gemini Omni Flash; pengganti Veo 3.1 yang sudah dimatikan 22 Okt 2026)
 };
 // Fitur video butuh API key berbayar (billing aktif). Ubah ke true bila billing sudah aktif.
-const VIDEO_AKTIF = false;
+const VIDEO_AKTIF = true;
 const MAX_FILE = 18 * 1024 * 1024; // batas total lampiran per pesan (inline)
 const MODE_INFO = {
   image:    { label: "Buat gambar",   icon: "i-sparkle", ph: "Deskripsikan gambar yang kamu mau", status: "Lagi gambar…" },
@@ -27,7 +27,7 @@ const PERSONA =
   "budaya, kesehatan umum, pemrograman, dan lainnya). Jawab jelas dan terstruktur: singkat untuk hal sederhana, " +
   "mendalam untuk hal kompleks. Jika tidak yakin, katakan terus terang dan jangan mengarang. Untuk topik medis, hukum, " +
   "atau keuangan, beri informasi umum dan sarankan konsultasi ke profesional.\n\n" +
-  "KEMAMPUAN: Azura bisa membuat gambar (dari deskripsi atau dari foto pengguna), menghapus latar belakang foto (hasil PNG transparan), dan mempertajam foto. Jika pengguna meminta, jangan bilang tidak bisa; ajak mereka menulis deskripsinya (mis. \"buatkan gambar ...\") atau lampirkan foto lalu minta (mis. \"hapus latar belakangnya\", \"pertajam foto ini\").\n" +
+  "KEMAMPUAN: Azura bisa membuat gambar (dari deskripsi atau dari foto pengguna), membuat video AI (dari deskripsi atau foto), menghapus latar belakang foto (hasil PNG transparan), dan mempertajam foto. Jika pengguna meminta, jangan bilang tidak bisa; ajak mereka menulis deskripsinya (mis. \"buatkan gambar ...\") atau lampirkan foto lalu minta (mis. \"hapus latar belakangnya\", \"pertajam foto ini\").\n" +
   (VIDEO_AKTIF ? "" : "Azura TIDAK bisa membuat video saat ini (fitur dimatikan karena butuh API berbayar). Jika diminta, katakan terus terang bahwa belum bisa, lalu tawarkan membuat gambar sebagai gantinya.\n") +
   "\n" +
   "EMOSI: kamu boleh mengekspresikan emosi secara natural (senang, ikut sedih, bangga, penasaran, kaget) lewat kata dan " +
@@ -97,6 +97,7 @@ const ACCENTS = {
   mint:   { n: "Mint",       a: "#6ee7b7", b: "#059669", ad: "#5eead4", al: "#0b7a55", rgb: "16,185,129" },
   jingga: { n: "Jingga",     a: "#fdba74", b: "#ea580c", ad: "#fdba74", al: "#c2410c", rgb: "249,115,22" },
 };
+const OVERLAYS = { aurora: { n: "Aurora Pro" }, grid: { n: "Grid Studio" }, dots: { n: "Matriks Titik" }, off: { n: "Mati" } };
 const FONTS = {
   sistem: { n: "Sistem", v: '"Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif' },
   serif:  { n: "Serif",  v: 'Georgia, "Times New Roman", serif' },
@@ -116,8 +117,10 @@ const SUGGESTIONS = [
 const DEFAULT_SETTINGS = {
   search: false, pro: false, curhat: false,
   plugins: { url: true, code: false, hooks: [] },
+  video: { provider: "hf", hfSpace: "https://lightricks-ltx-video-distilled.hf.space", hfApi: "generate", hfToken: "", url: "http://127.0.0.1:8000/generate", token: "" },
+  profile: { name: "Pengguna Azura", bio: "Kreator & Developer", avatarId: "", bannerId: "", bannerType: "" },
   skills: [], conns: [],
-  design: { accent: "laut", font: "sistem", size: 15, radius: 1, blur: 24, motion: true },
+  design: { accent: "laut", font: "sistem", size: 15, radius: 1, blur: 24, overlay: "aurora", overlayOp: 65, motion: true },
 };
 function loadSettings() {
   try {
@@ -125,6 +128,8 @@ function loadSettings() {
     return {
       ...DEFAULT_SETTINGS, ...s,
       plugins: { ...DEFAULT_SETTINGS.plugins, ...(s.plugins || {}) },
+      video: { ...DEFAULT_SETTINGS.video, ...(s.video || {}) },
+      profile: { ...DEFAULT_SETTINGS.profile, ...(s.profile || {}) },
       design: { ...DEFAULT_SETTINGS.design, ...(s.design || {}) },
       skills: Array.isArray(s.skills) ? s.skills : [],
       conns: Array.isArray(s.conns) ? s.conns : [],
@@ -133,6 +138,58 @@ function loadSettings() {
 }
 let settings = loadSettings();
 function saveSettings() { try { localStorage.setItem("azura_settings", JSON.stringify(settings)); } catch {} }
+
+/* ===== Brankas Token Terenkripsi (AES-GCM, kunci non-extractable di IndexedDB) ===== */
+const VAULT_PREFIX = "enc:v1:";
+async function getVaultKey() {
+  if (!window.crypto || !crypto.subtle) return null;
+  const d = await db();
+  if (!d.objectStoreNames.contains("keystore")) return null;
+  const existing = await new Promise((res) => {
+    const tx = d.transaction("keystore", "readonly");
+    const r = tx.objectStore("keystore").get("azura_aes_key");
+    r.onsuccess = () => res(r.result || null);
+    r.onerror = () => res(null);
+  });
+  if (existing) return existing;
+  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  await new Promise((res) => {
+    const tx = d.transaction("keystore", "readwrite");
+    tx.objectStore("keystore").put(key, "azura_aes_key");
+    tx.oncomplete = () => res();
+    tx.onerror = () => res();
+  });
+  return key;
+}
+async function encryptSecret(plain) {
+  if (!plain || String(plain).startsWith(VAULT_PREFIX)) return plain || "";
+  try {
+    const key = await getVaultKey();
+    if (!key) return plain;
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const enc = new TextEncoder().encode(plain);
+    const buf = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc);
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    let ivBin = "";
+    for (let i = 0; i < iv.length; i++) ivBin += String.fromCharCode(iv[i]);
+    return VAULT_PREFIX + btoa(ivBin) + "." + btoa(bin);
+  } catch { return plain; }
+}
+async function decryptSecret(val) {
+  if (!val || !String(val).startsWith(VAULT_PREFIX)) return val || "";
+  try {
+    const key = await getVaultKey();
+    if (!key) return "";
+    const [ivB64, dataB64] = String(val).slice(VAULT_PREFIX.length).split(".");
+    const iv = Uint8Array.from(atob(ivB64), (c) => c.charCodeAt(0));
+    const data = Uint8Array.from(atob(dataB64), (c) => c.charCodeAt(0));
+    const dec = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
+    return new TextDecoder().decode(dec);
+  } catch { return ""; }
+}
+
 
 let sessions = [];
 try { sessions = JSON.parse(localStorage.getItem("azura_sessions") || "[]"); } catch { sessions = []; }
@@ -161,8 +218,12 @@ const mediaCache = new Map();
 let dbPromise;
 function db() {
   return (dbPromise ||= new Promise((res, rej) => {
-    const r = indexedDB.open("azura-media", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("m");
+    const r = indexedDB.open("azura-media", 2);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains("m")) d.createObjectStore("m");
+      if (!d.objectStoreNames.contains("keystore")) d.createObjectStore("keystore");
+    };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
   }));
@@ -240,6 +301,8 @@ function applyDesign() {
   st.setProperty("--rs", String(d.radius));
   st.setProperty("--font", (FONTS[d.font] || FONTS.sistem).v);
   document.body.style.fontSize = d.size + "px";
+  root.setAttribute("data-overlay", d.overlay || "aurora");
+  st.setProperty("--overlay-op", String((d.overlayOp ?? 65) / 100));
   root.classList.toggle("no-motion", !d.motion);
 }
 
@@ -849,7 +912,7 @@ const STUDIO = [
 function studioHTML() {
   const cards = STUDIO.map((t, i) => (!VIDEO_AKTIF && t.mode === "video") ? "" : `<button type="button" class="studio-card" data-act="studio-tpl" data-i="${i}"><span class="row-emoji">${t.e}</span><b>${esc(t.t)}</b><small>${esc(t.d)}</small></button>`).join("");
   return `
-    <p class="sheet-note">Pilih template, ganti bagian [dalam kurung], lalu kirim. ${VIDEO_AKTIF ? "Template gambar memakai mode Buat gambar, template video memakai Buat video (butuh akun API berbayar)." : "Template memakai mode Buat gambar."}</p>
+    <p class="sheet-note">Pilih template, ganti bagian [dalam kurung], lalu kirim. ${VIDEO_AKTIF ? "Template gambar memakai mode Buat gambar, template video memakai Buat video (atur Hugging Face ZeroGPU / Self-Host di Plugin)." : "Template memakai mode Buat gambar."}</p>
     <h3>Template</h3><div class="studio-grid">${cards}</div>
     <h3>Alat foto</h3>
     <div class="row"><span class="row-emoji">🪄</span><div class="row-main"><b>Hapus latar belakang</b><small>Hasil PNG transparan, bisa diunduh</small></div><button type="button" class="btn-mini" data-act="studio-tool" data-v="removebg">Pakai</button></div>
@@ -912,6 +975,29 @@ function pluginsHTML() {
     <h3>Bawaan</h3>
     <div class="row"><span class="row-emoji">🔗</span><div class="row-main"><b>Baca tautan</b><small>Azura membaca isi halaman dari link yang kamu tempel</small></div>${sw(settings.plugins.url, "plug-url")}</div>
     <div class="row"><span class="row-emoji">🧮</span><div class="row-main"><b>Eksekusi kode</b><small>Menghitung dengan kode supaya angkanya tepat (otomatis aktif di Mode Pro)</small></div>${sw(settings.plugins.code, "plug-code")}</div>
+    <h3>Video AI (Gratis &amp; Terenkripsi)</h3>
+    <p class="sheet-note">Semua token disimpan terenkripsi (AES-GCM) di perangkat ini. Untuk privasi maksimal di Hugging Face, duplikat Space menjadi <b>Private Space</b> gratis di akunmu agar prompt tidak tercatat di galeri publik.</p>
+    <div class="form">
+      <div class="opts">
+        <button type="button" class="opt${settings.video.provider === "hf" ? " on" : ""}" data-act="vid-prov" data-v="hf">HF ZeroGPU (Cloud Gratis)</button>
+        <button type="button" class="opt${settings.video.provider === "selfhost" ? " on" : ""}" data-act="vid-prov" data-v="selfhost">Self-Host / Colab</button>
+        <button type="button" class="opt${settings.video.provider === "gemini" ? " on" : ""}" data-act="vid-prov" data-v="gemini">Gemini Veo</button>
+      </div>
+      ${settings.video.provider === "hf" ? `
+        <input id="v-hf-space" placeholder="URL Space (https://nama-space.hf.space)" value="${escA(settings.video.hfSpace || "https://lightricks-ltx-video-distilled.hf.space")}" />
+        <input id="v-hf-api" placeholder="Nama endpoint Gradio (mis. generate atau predict)" value="${escA(settings.video.hfApi || "generate")}" />
+        <input id="v-hf-token" type="password" placeholder="Token Hugging Face (hf_..., disarankan untuk kuota &amp; Space privat)" value="${settings.video.hfToken ? "••••••••" : ""}" autocomplete="off" />
+        <button type="button" class="btn-primary" data-act="vid-save">Simpan pengaturan video</button>
+      ` : settings.video.provider === "selfhost" ? `
+        <input id="v-sh-url" placeholder="URL Server Video (mis. http://127.0.0.1:8000/generate)" value="${escA(settings.video.url || "http://127.0.0.1:8000/generate")}" />
+        <input id="v-sh-token" type="password" placeholder="Token Bearer (opsional)" value="${settings.video.token ? "••••••••" : ""}" autocomplete="off" />
+        <div class="preset-row">
+          <button type="button" class="btn-mini" data-act="vid-preset-url" data-u="http://127.0.0.1:8000/generate">Lokal (PC)</button>
+          <button type="button" class="btn-mini" data-act="vid-preset-url" data-u="http://10.0.2.2:8000/generate">Emulator Android</button>
+        </div>
+        <button type="button" class="btn-primary" data-act="vid-save">Simpan pengaturan video</button>
+      ` : '<p class="sheet-note">Menggunakan API key Gemini dari <code>api-key.txt</code> (memerlukan billing aktif di Google Cloud).</p>'}
+    </div>
     <h3>Webhook (aplikasi lain)</h3>
     <p class="sheet-note">Cocok untuk n8n, Make, Zapier, atau server buatanmu. Di chat ketik <code>/nama teksmu</code>; Azura mengirim <code>{"text","history"}</code> ke alamat itu dan menampilkan balasannya (field <code>text</code>, <code>reply</code>, atau <code>message</code>).</p>
     ${hooks || '<p class="empty">Belum ada webhook.</p>'}
@@ -935,6 +1021,8 @@ function designHTML() {
     <h3>Font</h3><div class="opts">${chips(FONTS, d.font, "d-font")}</div>
     <h3>Ukuran teks</h3><div class="opts">${sizes}</div>
     <h3>Sudut</h3><div class="opts">${radii}</div>
+    <h3>Overlay latar pro</h3><div class="opts">${chips(OVERLAYS, d.overlay || "aurora", "d-overlay")}</div>
+    <h3>Intensitas overlay <small>${d.overlayOp ?? 65}%</small></h3><input id="d-overlay-op" type="range" min="15" max="100" step="5" value="${d.overlayOp ?? 65}" />
     <h3>Blur kaca <small>${d.blur}px</small></h3><input id="d-blur" type="range" min="4" max="40" step="2" value="${d.blur}" />
     <div class="row"><div class="row-main"><b>Animasi</b><small>Matikan agar lebih hemat baterai atau tenang di mata</small></div>${sw(d.motion, "d-motion")}</div>
     <button type="button" class="btn-mini" data-act="d-reset" style="margin-top:14px">Kembalikan ke bawaan</button>`;
@@ -945,6 +1033,11 @@ $("sheet-body").addEventListener("input", (e) => {
     settings.design.blur = Number(e.target.value); saveSettings(); applyDesign();
     const sm = e.target.previousElementSibling && e.target.previousElementSibling.querySelector("small");
     if (sm) sm.textContent = settings.design.blur + "px";
+  }
+  if (e.target.id === "d-overlay-op") {
+    settings.design.overlayOp = Number(e.target.value); saveSettings(); applyDesign();
+    const sm = e.target.previousElementSibling && e.target.previousElementSibling.querySelector("small");
+    if (sm) sm.textContent = settings.design.overlayOp + "%";
   }
 });
 
@@ -997,7 +1090,7 @@ $("sheet-body").addEventListener("click", async (e) => {
     const name = val("c-name"), url = val("c-url").replace(/\/+$/, ""), model = val("c-model");
     if (!name || !url || !model) { toast("Nama, alamat API, dan model wajib diisi."); return; }
     if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)/.test(url)) { toast("Alamat harus https:// (http:// hanya untuk localhost)."); return; }
-    settings.conns.push({ id: uid(), name, url, key: val("c-key"), model });
+    settings.conns.push({ id: uid(), name, url, key: await encryptSecret(val("c-key")), model });
     redo(); toast(`Koneksi siap. Pakai @${slug(name)} di chat.`); return;
   }
   if (act === "conn-del") { settings.conns = settings.conns.filter((x) => x.id !== id); redo(); return; }
@@ -1013,6 +1106,32 @@ $("sheet-body").addEventListener("click", async (e) => {
   // Plugin
   if (act === "plug-url") { settings.plugins.url = !settings.plugins.url; redo(); return; }
   if (act === "plug-code") { settings.plugins.code = !settings.plugins.code; redo(); return; }
+  if (act === "vid-prov") { settings.video.provider = v; redo(); return; }
+  if (act === "vid-preset-url") { if ($("v-sh-url")) $("v-sh-url").value = b.dataset.u; return; }
+  if (act === "vid-save") {
+    if (settings.video.provider === "hf") {
+      const sp = val("v-hf-space").replace(/\/+$/, "");
+      if (!/^https:\/\/[a-z0-9-]+\.hf\.space$/i.test(sp)) {
+        toast("URL Space harus berformat https://nama-space.hf.space"); return;
+      }
+      settings.video.hfSpace = sp;
+      settings.video.hfApi = (val("v-hf-api") || "generate").replace(/^\/+/, "");
+      const rawTok = val("v-hf-token");
+      if (rawTok && rawTok !== "••••••••") settings.video.hfToken = await encryptSecret(rawTok);
+      else if (!rawTok) settings.video.hfToken = "";
+    } else if (settings.video.provider === "selfhost") {
+      const u = val("v-sh-url").replace(/\/+$/, "");
+      if (!u) { toast("Alamat server video wajib diisi."); return; }
+      if (!/^https:\/\//.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)/.test(u)) {
+        toast("Alamat harus https:// (http:// hanya untuk localhost)."); return;
+      }
+      settings.video.url = u;
+      const rawTok = val("v-sh-token");
+      if (rawTok && rawTok !== "••••••••") settings.video.token = await encryptSecret(rawTok);
+      else if (!rawTok) settings.video.token = "";
+    }
+    redo(); toast("Pengaturan Video AI disimpan & dienkripsi"); return;
+  }
   if (act === "hook-add") {
     const name = slug(val("h-name")), url = val("h-url"), desc = val("h-desc");
     if (!name || !url) { toast("Nama perintah dan alamat webhook wajib diisi."); return; }
@@ -1036,6 +1155,7 @@ $("sheet-body").addEventListener("click", async (e) => {
   else if (act === "d-font") d.font = v;
   else if (act === "d-size") d.size = Number(v);
   else if (act === "d-radius") d.radius = Number(v);
+  else if (act === "d-overlay") d.overlay = v;
   else if (act === "d-motion") d.motion = !d.motion;
   else if (act === "d-reset") settings.design = { ...DEFAULT_SETTINGS.design };
   else return;
@@ -1293,7 +1413,128 @@ function fileNameFromUri(uri) {
   return m ? "files/" + m[1] : null;
 }
 
+async function doVideoHF(um, tunggu) {
+  const spaceUrl = (settings.video.hfSpace || "").trim();
+  const apiName = (settings.video.hfApi || "generate").trim();
+  if (!spaceUrl) {
+    throw new Error("URL Hugging Face Space belum diisi. Atur di menu + → Plugin → Video AI.");
+  }
+  const hfToken = (await decryptSecret(settings.video.hfToken || "")).trim();
+
+  const t0 = Date.now();
+  setStatus(tunggu, "Mengirim ke Hugging Face ZeroGPU…");
+  const tick = setInterval(() => {
+    const secs = Math.round((Date.now() - t0) / 1000);
+    setStatus(tunggu, `Antrean ZeroGPU… ${secs} dtk (gratis, tergantung antrean)`);
+  }, 1000);
+
+  let res;
+  try {
+    res = await invoke("hf_gradio_call", {
+      spaceUrl,
+      apiName,
+      data: [um.text || "Cinematic beautiful video, smooth motion"],
+      hfToken: hfToken || null,
+    });
+  } finally {
+    clearInterval(tick);
+  }
+
+  // Extract video URL from Gradio response array
+  const arr = Array.isArray(res.data) ? res.data : [];
+  let videoUrl = null;
+  for (const item of arr) {
+    if (item && typeof item === "object") {
+      if (item.video && item.video.url) { videoUrl = item.video.url; break; }
+      if (item.url) { videoUrl = item.url; break; }
+      if (item.path) { videoUrl = res.base + "/gradio_api/file=" + item.path; break; }
+    } else if (typeof item === "string" && /^https:\/\//.test(item)) {
+      videoUrl = item; break;
+    }
+  }
+  if (!videoUrl) {
+    throw new Error("Space tidak mengembalikan file video. Pastikan endpoint Gradio sesuai.");
+  }
+
+  setStatus(tunggu, "Mengunduh video secara aman…");
+  const dlHeaders = (hfToken && videoUrl.startsWith(res.base)) ? { Authorization: "Bearer " + hfToken } : null;
+  const b64 = await invoke("http_download", { url: videoUrl, headers: dlHeaders });
+  const blob = fromB64(b64, "video/mp4");
+  const id = uid();
+  await mediaPut(id, blob);
+  return {
+    role: "model",
+    text: "Videonya udah jadi! 🎬 Cek di bawah ya.",
+    mood: "bangga",
+    media: [{ id, name: "video-azura.mp4", mime: "video/mp4", kind: "video", gen: true }],
+  };
+}
+
+async function doVideoSelfHost(um, tunggu) {
+  const url = (settings.video.url || "").trim();
+  if (!url) {
+    throw new Error("Alamat server video belum diisi. Atur di menu + → Plugin → Video AI (Self-Host / Colab).");
+  }
+
+  let firstImg = null;
+  for (const a of um.media || []) {
+    if (a.kind !== "image") continue;
+    const b = await mediaGet(a.id);
+    if (b) { firstImg = { data: await toB64(b), mime: a.mime || "image/png" }; break; }
+  }
+
+  const headers = { "Content-Type": "application/json" };
+  const token = (await decryptSecret(settings.video.token || "")).trim();
+  if (token) headers["Authorization"] = "Bearer " + token;
+
+  const t0 = Date.now();
+  setStatus(tunggu, "Menghubungkan ke server video…");
+  const tick = setInterval(() => {
+    const secs = Math.round((Date.now() - t0) / 1000);
+    setStatus(tunggu, `Lagi render video di servermu… ${secs} dtk`);
+  }, 1000);
+
+  let res;
+  try {
+    res = await invoke("http_post", {
+      url,
+      headers,
+      body: {
+        prompt: um.text || "Cinematic beautiful video, smooth motion",
+        image_base64: firstImg ? firstImg.data : null,
+        image_mime: firstImg ? firstImg.mime : null,
+      },
+    });
+  } finally {
+    clearInterval(tick);
+  }
+
+  let blob;
+  const b64Direct = res.video_base64 || res.data;
+  const videoUrl = res.video_url || res.url;
+  if (b64Direct) {
+    blob = fromB64(b64Direct, "video/mp4");
+  } else if (videoUrl) {
+    setStatus(tunggu, "Mengunduh video dari server…");
+    const dlB64 = await invoke("http_download", { url: videoUrl, headers: token ? { Authorization: "Bearer " + token } : null });
+    blob = fromB64(dlB64, "video/mp4");
+  } else {
+    throw new Error("Server tidak mengembalikan video_base64 ataupun video_url.");
+  }
+
+  const id = uid();
+  await mediaPut(id, blob);
+  return {
+    role: "model",
+    text: "Videonya udah jadi! 🎬 Cek di bawah ya.",
+    mood: "bangga",
+    media: [{ id, name: "video-azura.mp4", mime: "video/mp4", kind: "video", gen: true }],
+  };
+}
+
 async function doVideo(um, tunggu) {
+  if (settings.video.provider === "hf") return doVideoHF(um, tunggu);
+  if (settings.video.provider === "selfhost") return doVideoSelfHost(um, tunggu);
   const input = [];
   for (const a of um.media || []) {
     if (a.kind !== "image") continue;
@@ -1352,10 +1593,10 @@ async function doVideo(um, tunggu) {
   await mediaPut(id, blob);
   return { role: "model", text: "Videonya udah jadi! 🎬 Cek di bawah ya.", mood: "bangga", media: [{ id, name: "video-azura.mp4", mime: "video/mp4", kind: "video", gen: true }] };
 }
-
 async function callConn(c, messages) {
   const headers = { "Content-Type": "application/json" };
-  if (c.key) headers.Authorization = "Bearer " + c.key;
+  const rawKey = await decryptSecret(c.key);
+  if (rawKey) headers.Authorization = "Bearer " + rawKey;
   const v = await invoke("http_post", { url: c.url + "/chat/completions", headers, body: { model: c.model, messages } });
   const t = v.choices && v.choices[0] && v.choices[0].message && v.choices[0].message.content;
   if (!t) throw new Error("AI lain tidak mengembalikan jawaban.");
@@ -1493,7 +1734,149 @@ $("input").addEventListener("keydown", (e) => {
 $("reset").addEventListener("click", startNewChat);
 $("new-chat-side").addEventListener("click", startNewChat);
 
+
+/* ===== Animasi Intro Sebelum Masuk Sistem ===== */
+(function runIntro() {
+  const el = $("intro-screen");
+  if (!el) return;
+  const skip = () => {
+    if (el.classList.contains("leaving")) return;
+    el.classList.add("leaving");
+    setTimeout(() => { el.hidden = true; }, 650);
+  };
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!settings.design.motion || reduced) { el.hidden = true; return; }
+  const timer = setTimeout(skip, 1750);
+  $("intro-skip").addEventListener("click", () => { clearTimeout(timer); skip(); });
+  el.addEventListener("click", (e) => { if (e.target === el) { clearTimeout(timer); skip(); } });
+})();
+
+/* ===== Halaman Profil & Banner Custom (Foto & Video) ===== */
+let pfBannerObjUrl = null;
+let pfAvObjUrl = null;
+
+async function renderProfileUI() {
+  const p = settings.profile || DEFAULT_SETTINGS.profile;
+  const name = p.name || "Pengguna Azura";
+  const initChar = name.trim().charAt(0).toUpperCase() || "A";
+
+  $("pf-display-name").textContent = name;
+  $("pf-display-bio").textContent = p.bio || "";
+  $("pf-in-name").value = name;
+  $("pf-in-bio").value = p.bio || "";
+  $("pf-stat-chats").textContent = String(sessions.length);
+  $("pf-stat-banner").textContent = p.bannerType === "video" ? "Video" : p.bannerType === "image" ? "Foto" : "Bawaan";
+
+  // Topbar mini pill
+  $("top-pf-name").textContent = name.split(" ")[0].slice(0, 14);
+  const miniAv = $("top-pf-av");
+
+  if (pfAvObjUrl) { URL.revokeObjectURL(pfAvObjUrl); pfAvObjUrl = null; }
+  if (p.avatarId) {
+    const b = await mediaGet(p.avatarId);
+    if (b) {
+      pfAvObjUrl = URL.createObjectURL(b);
+      $("pf-av-img").src = pfAvObjUrl;
+      $("pf-av-img").hidden = false;
+      $("pf-av-init").hidden = true;
+      miniAv.innerHTML = `<img src="${pfAvObjUrl}" alt="" />`;
+    } else {
+      $("pf-av-img").hidden = true; $("pf-av-init").hidden = false; $("pf-av-init").textContent = initChar;
+      miniAv.textContent = initChar;
+    }
+  } else {
+    $("pf-av-img").hidden = true; $("pf-av-init").hidden = false; $("pf-av-init").textContent = initChar;
+    miniAv.textContent = initChar;
+  }
+
+  if (pfBannerObjUrl) { URL.revokeObjectURL(pfBannerObjUrl); pfBannerObjUrl = null; }
+  const bImg = $("pf-banner-img"), bVid = $("pf-banner-vid"), bDel = $("pf-banner-del");
+  bImg.hidden = true; bVid.hidden = true; bVid.removeAttribute("src"); bDel.hidden = true;
+
+  if (p.bannerId) {
+    const blob = await mediaGet(p.bannerId);
+    if (blob) {
+      pfBannerObjUrl = URL.createObjectURL(blob);
+      bDel.hidden = false;
+      if (p.bannerType === "video") {
+        bVid.src = pfBannerObjUrl;
+        bVid.hidden = false;
+        bVid.play().catch(() => {});
+      } else {
+        bImg.src = pfBannerObjUrl;
+        bImg.hidden = false;
+      }
+    }
+  }
+}
+
+function openProfile() {
+  const page = $("profile-page");
+  renderProfileUI();
+  page.hidden = false;
+  void page.offsetWidth; // paksa reflow agar animasi masuk berjalan valid 100%
+  page.classList.add("show");
+}
+function closeProfile() {
+  const page = $("profile-page");
+  page.classList.remove("show");
+  setTimeout(() => { if (!page.classList.contains("show")) page.hidden = true; }, 480);
+}
+
+$("open-profile").addEventListener("click", openProfile);
+$("pf-close").addEventListener("click", closeProfile);
+$("pf-backdrop").addEventListener("click", closeProfile);
+
+$("pf-av-pick").addEventListener("click", () => $("pf-av-file").click());
+$("pf-av-file").addEventListener("change", async (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  if (f.size > 10 * 1024 * 1024) { toast("Ukuran foto profil maksimal 10 MB."); return; }
+  const id = "pf_av_" + uid();
+  await mediaPut(id, f);
+  settings.profile.avatarId = id;
+  saveSettings();
+  await renderProfileUI();
+  toast("Foto profil diperbarui");
+});
+
+$("pf-banner-pick").addEventListener("click", () => $("pf-banner-file").click());
+$("pf-banner-file").addEventListener("change", async (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  if (f.size > 40 * 1024 * 1024) { toast("Ukuran banner foto/video maksimal 40 MB."); return; }
+  const isVid = f.type.startsWith("video/");
+  const id = "pf_ban_" + uid();
+  await mediaPut(id, f);
+  settings.profile.bannerId = id;
+  settings.profile.bannerType = isVid ? "video" : "image";
+  saveSettings();
+  await renderProfileUI();
+  toast(isVid ? "Banner video dipasang" : "Banner foto dipasang");
+});
+
+$("pf-banner-del").addEventListener("click", async () => {
+  settings.profile.bannerId = "";
+  settings.profile.bannerType = "";
+  saveSettings();
+  await renderProfileUI();
+  toast("Banner dikembalikan ke bawaan");
+});
+
+$("pf-save").addEventListener("click", async () => {
+  const nm = $("pf-in-name").value.trim() || "Pengguna Azura";
+  const bio = $("pf-in-bio").value.trim();
+  settings.profile.name = nm;
+  settings.profile.bio = bio;
+  saveSettings();
+  await renderProfileUI();
+  toast("Profil disimpan");
+});
+
 (function init() {
+  renderProfileUI();
   if (!VIDEO_AKTIF) document.querySelectorAll('[data-act="mode-video"]').forEach((el) => { el.hidden = true; el.style.display = "none"; });
   setMood("santai");
   renderChips();

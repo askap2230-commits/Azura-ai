@@ -9,9 +9,23 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="bg" aria-hidden="true"><span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span></div>
+  <div class="bg" aria-hidden="true"><span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span><span class="lens-bubble lb1"></span><span class="lens-bubble lb2"></span><span class="lens-bubble lb3"></span><span class="bg-overlay"></span></div>
+  <div id="intro-screen" class="intro-screen" aria-label="Memuat Azura AI">
+    <div class="intro-card">
+      <div class="intro-orb-wrap">
+        <span class="intro-ring r1"></span>
+        <span class="intro-ring r2"></span>
+        <img src="logo.png" alt="Azura AI" class="intro-logo" />
+      </div>
+      <h1 class="intro-title">Azura AI</h1>
+      <p class="intro-sub">Liquid Glass Intelligence</p>
+      <div class="intro-bar"><span></span></div>
+      <button type="button" id="intro-skip" class="intro-skip">Ketuk untuk masuk</button>
+    </div>
+  </div>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 20a7 7 0 0114 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
       <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
       <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
@@ -80,7 +94,7 @@
     </div>
 
     <div class="sidebar-foot">
-      <span>Azura AI &middot; v0.9.1</span>
+      <span>Azura AI &middot; v0.9.4</span>
       <button type="button" id="clear-all" class="clear-btn">Hapus semua</button>
     </div>
   </aside>
@@ -95,6 +109,7 @@
         <span id="mood-chip" class="mood-chip" aria-live="polite"></span>
       </div>
       <div class="topbar-right">
+        <button type="button" id="open-profile" class="profile-pill" aria-label="Buka profil" title="Profil saya"><span id="top-pf-av" class="pf-mini-av">A</span><span id="top-pf-name" class="pf-mini-name">Profil</span></button>
         <button type="button" id="theme-toggle" class="icon-btn" aria-label="Ganti tema" title="Ganti tema">
           <svg class="ico-sun"><use href="#i-sun"/></svg>
           <svg class="ico-moon"><use href="#i-moon"/></svg>
@@ -125,7 +140,7 @@
               <button type="button" role="menuitem" class="pm-item" data-act="attach-doc"><svg><use href="#i-file"/></svg><span><b>Berkas &amp; audio</b><small>PDF, teks, CSV, kode, audio</small></span></button>
               <div class="pm-label">Buat sesuatu</div>
               <button type="button" role="menuitem" class="pm-item" data-act="mode-image" data-tog="image"><svg><use href="#i-sparkle"/></svg><span><b>Buat gambar</b><small>Dari deskripsi atau edit fotomu</small></span></button>
-              <button type="button" role="menuitem" class="pm-item" data-act="mode-video" data-tog="video"><svg><use href="#i-video"/></svg><span><b>Buat video</b><small>Butuh akun API berbayar</small></span></button>
+              <button type="button" role="menuitem" class="pm-item" data-act="mode-video" data-tog="video"><svg><use href="#i-video"/></svg><span><b>Buat video</b><small>Dari deskripsi atau fotomu</small></span></button>
               <button type="button" role="menuitem" class="pm-item" data-act="mode-removebg" data-tog="removebg"><svg><use href="#i-image"/></svg><span><b>Hapus latar foto</b><small>Hasil PNG transparan</small></span></button>
               <button type="button" role="menuitem" class="pm-item" data-act="mode-sharpen" data-tog="sharpen"><svg><use href="#i-image"/></svg><span><b>Pertajam foto</b><small>Diproses di HP, tanpa kuota</small></span></button>
               <button type="button" role="menuitem" class="pm-item" data-act="open-studio"><svg><use href="#i-palette"/></svg><span><b>Studio desain</b><small>Template logo, poster, banner</small></span></button>
@@ -223,6 +238,59 @@
     </div>
   </section>
 
+  <section id="profile-page" class="profile-page" role="dialog" aria-modal="true" aria-labelledby="pf-heading" hidden>
+    <div id="pf-backdrop" class="pf-backdrop"></div>
+    <div class="pf-shell">
+      <div class="pf-topbar">
+        <h2 id="pf-heading">Profil Saya</h2>
+        <button type="button" id="pf-close" class="icon-btn" aria-label="Tutup profil"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <div class="pf-scroll">
+        <div class="pf-banner" id="pf-banner-box">
+          <div class="pf-banner-default"></div>
+          <img id="pf-banner-img" class="pf-banner-media" alt="Banner profil" hidden />
+          <video id="pf-banner-vid" class="pf-banner-media" autoplay loop muted playsinline hidden></video>
+          <div class="pf-banner-shade"></div>
+          <div class="pf-banner-actions">
+            <button type="button" id="pf-banner-pick" class="btn-mini glass-btn">Ganti Banner (Foto / Video)</button>
+            <button type="button" id="pf-banner-del" class="btn-mini glass-btn danger" hidden>Hapus</button>
+          </div>
+          <input id="pf-banner-file" type="file" accept="image/*,video/*" hidden />
+        </div>
+
+        <div class="pf-head-row">
+          <div class="pf-avatar-ring">
+            <img id="pf-av-img" class="pf-av-img" alt="Foto profil" hidden />
+            <span id="pf-av-init" class="pf-av-init">A</span>
+            <button type="button" id="pf-av-pick" class="pf-av-edit" title="Ubah foto profil" aria-label="Ubah foto profil">+</button>
+            <input id="pf-av-file" type="file" accept="image/*" hidden />
+          </div>
+          <div class="pf-identity">
+            <h3 id="pf-display-name">Pengguna Azura</h3>
+            <p id="pf-display-bio">Kreator &amp; Developer</p>
+          </div>
+        </div>
+
+        <div class="pf-stats">
+          <div class="pf-stat"><b id="pf-stat-chats">0</b><small>Percakapan</small></div>
+          <div class="pf-stat"><b id="pf-stat-banner">Bawaan</b><small>Banner</small></div>
+          <div class="pf-stat"><b id="pf-stat-ver">v0.9.4</b><small>Versi Azura</small></div>
+        </div>
+
+        <div class="pf-editor form">
+          <label class="pf-lbl">Nama tampilan
+            <input id="pf-in-name" maxlength="40" placeholder="Nama kamu" />
+          </label>
+          <label class="pf-lbl">Bio singkat
+            <textarea id="pf-in-bio" rows="2" maxlength="140" placeholder="Ceritakan sedikit tentang dirimu"></textarea>
+          </label>
+          <div class="pf-save-row">
+            <button type="button" id="pf-save" class="btn-primary">Simpan Profil</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
   <div id="toast" class="toast" role="status" hidden></div>
 
   <script src="supabase-config.js"></script>
