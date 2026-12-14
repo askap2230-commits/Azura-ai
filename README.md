@@ -1,4 +1,4 @@
-# Azura AI v0.9.4
+# Azura AI v0.9.5
 
 Asisten AI desktop & Android berbasis **Tauri v2** + **Gemini API**.
 
