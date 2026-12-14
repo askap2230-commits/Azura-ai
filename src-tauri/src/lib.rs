@@ -1,11 +1,7 @@
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_deep_link::DeepLinkExt;
-use tauri_plugin_opener::OpenerExt;
 
 const API_KEY: &str = env!("GEMINI_API_KEY");
 const BASE: &str = "https://generativelanguage.googleapis.com/v1beta/";
@@ -274,50 +270,9 @@ async fn hf_gradio_call(
     Err("Proses video di Space selesai tanpa hasil (coba ulangi beberapa saat lagi).".into())
 }
 
-/// Buka alamat https di browser sistem (dipakai untuk login Google).
-#[tauri::command]
-fn open_external(app: AppHandle, url: String) -> Result<(), String> {
-    if !url.starts_with("https://") {
-        return Err("Alamat tidak diizinkan.".into());
-    }
-    app.opener()
-        .open_url(url, None::<&str>)
-        .map_err(|e| format!("Gagal membuka browser: {e}"))
-}
-
-/// Alamat azura://... terakhir yang membuka aplikasi (disimpan di sini supaya tidak hilang
-/// kalau event terlewat saat aplikasi di latar belakang).
-#[derive(Default)]
-struct LastUrl(Mutex<Option<String>>);
-
-#[tauri::command]
-fn auth_initial_url(app: AppHandle, last: State<'_, LastUrl>) -> Result<Option<String>, String> {
-    if let Some(u) = last.0.lock().map_err(|e| e.to_string())?.clone() {
-        return Ok(Some(u));
-    }
-    let cur = app.deep_link().get_current().map_err(|e| e.to_string())?;
-    Ok(cur.and_then(|v| v.into_iter().next()).map(|u| u.to_string()))
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(LastUrl::default())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_deep_link::init())
-        .setup(|app| {
-            let handle = app.handle().clone();
-            app.deep_link().on_open_url(move |event| {
-                let urls: Vec<String> = event.urls().into_iter().map(|u| u.to_string()).collect();
-                if let Some(st) = handle.try_state::<LastUrl>() {
-                    if let Ok(mut g) = st.0.lock() {
-                        *g = urls.first().cloned();
-                    }
-                }
-                let _ = handle.emit("auth-callback", urls);
-            });
-            Ok(())
-        })
         .invoke_handler(tauri::generate_handler![
             gemini_post,
             gemini_get,
@@ -325,9 +280,7 @@ pub fn run() {
             http_post,
             http_get,
             http_download,
-            hf_gradio_call,
-            open_external,
-            auth_initial_url
+            hf_gradio_call
         ])
         .run(tauri::generate_context!())
         .expect("gagal menjalankan aplikasi Tauri");

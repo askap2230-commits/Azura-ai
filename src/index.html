@@ -83,13 +83,6 @@
       <input id="history-search" type="search" placeholder="Cari percakapan" aria-label="Cari percakapan" />
     </div>
     <div id="history-list" class="history-list"></div>
-
-    <div id="account" class="account" hidden>
-      <span id="acc-avatar" class="acc-avatar" aria-hidden="true">?</span>
-      <div class="acc-info">
-        <b id="acc-email"></b>
-        <small id="acc-sync">Belum disinkronkan</small>
-      </div>
       <button type="button" id="acc-logout" class="clear-btn">Keluar</button>
     </div>
 
@@ -200,44 +193,6 @@
       </div>
     </div>
   </div>
-  <section id="auth" class="auth" role="dialog" aria-modal="true" aria-labelledby="auth-title" hidden>
-    <div class="auth-card">
-      <img src="logo.png" alt="" class="auth-logo" />
-      <h2 id="auth-title">Masuk ke Azura</h2>
-      <p id="auth-sub" class="auth-sub"></p>
-
-      <div id="auth-tabs" class="auth-tabs" role="tablist">
-        <button type="button" id="auth-tab-masuk" class="on" role="tab">Masuk</button>
-        <button type="button" id="auth-tab-daftar" role="tab">Daftar</button>
-      </div>
-
-      <button type="button" id="auth-google" class="auth-google">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.8-5.5 3.8a6 6 0 010-12c1.9 0 3.1.8 3.8 1.5l2.6-2.5A9.6 9.6 0 0012 2.4a9.6 9.6 0 100 19.2c5.5 0 9.2-3.9 9.2-9.4 0-.6-.1-1.1-.2-1.6z"/></svg>
-        <span>Lanjutkan dengan Google</span>
-      </button>
-      <div id="auth-or" class="auth-or"><span>atau pakai email</span></div>
-
-      <form id="auth-form" class="auth-form" autocomplete="on" novalidate>
-        <label id="auth-email-wrap" class="auth-field"><span>Email</span>
-          <input id="auth-email" type="email" inputmode="email" autocomplete="email" placeholder="kamu@contoh.com" />
-        </label>
-        <label id="auth-pass-wrap" class="auth-field"><span>Password</span>
-          <input id="auth-pass" type="password" autocomplete="current-password" placeholder="Minimal 8 karakter" />
-        </label>
-        <label id="auth-pass2-wrap" class="auth-field" hidden><span>Ulangi password</span>
-          <input id="auth-pass2" type="password" autocomplete="new-password" />
-        </label>
-        <div class="auth-row">
-          <button type="button" id="auth-eye" class="auth-link">Tampilkan</button>
-          <button type="button" id="auth-forgot" class="auth-link">Lupa password?</button>
-          <button type="button" id="auth-back" class="auth-link" hidden>Kembali masuk</button>
-        </div>
-        <p id="auth-msg" class="auth-msg" role="alert" hidden></p>
-        <button type="submit" id="auth-submit" class="auth-submit">Masuk</button>
-      </form>
-    </div>
-  </section>
-
   <section id="profile-page" class="profile-page" role="dialog" aria-modal="true" aria-labelledby="pf-heading" hidden>
     <div id="pf-backdrop" class="pf-backdrop"></div>
     <div class="pf-shell">
@@ -292,10 +247,7 @@
     </div>
   </section>
   <div id="toast" class="toast" role="status" hidden></div>
-
-  <script src="supabase-config.js"></script>
   <script src="main.js"></script>
-  <script src="auth.js"></script>
   <script src="voice.js"></script>
 </body>
 </html>
