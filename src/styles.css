@@ -11,37 +11,37 @@
   --blur: blur(24px) saturate(180%);
 }
 [data-theme="dark"] {
-  --bg: #060913;
-  --fg: #eef3ff;
-  --muted: #9aa6c4;
-  --glass: rgba(18, 27, 52, .46);
-  --glass-2: rgba(22, 32, 62, .72);
-  --glass-border: rgba(255, 255, 255, .14);
-  --hl: rgba(255, 255, 255, .28);
+  --bg: #111b21;
+  --fg: #e9edef;
+  --muted: #98a8b3;
+  --glass: rgba(32, 44, 51, .84);
+  --glass-2: rgba(32, 44, 51, .94);
+  --glass-border: rgba(255, 255, 255, .11);
+  --hl: rgba(255, 255, 255, .14);
   --chip: rgba(255, 255, 255, .07);
-  --hover: rgba(255, 255, 255, .09);
+  --hover: rgba(255, 255, 255, .1);
   --accent: #6bb6ff;
-  --glow: rgba(56, 189, 248, .22);
-  --shadow: 0 12px 40px rgba(0, 0, 0, .45);
-  --orb-op: .5;
+  --glow: rgba(56, 189, 248, .16);
+  --shadow: 0 12px 36px rgba(0, 0, 0, .42);
+  --orb-op: .16;
   --err-bg: rgba(239, 68, 68, .14);
   --err-fg: #fca5a5;
   color-scheme: dark;
 }
 [data-theme="light"] {
-  --bg: #e8f0ff;
-  --fg: #0e1a38;
-  --muted: #566890;
-  --glass: rgba(255, 255, 255, .5);
-  --glass-2: rgba(255, 255, 255, .78);
-  --glass-border: rgba(255, 255, 255, .8);
-  --hl: rgba(255, 255, 255, .95);
-  --chip: rgba(20, 40, 90, .06);
-  --hover: rgba(20, 40, 90, .08);
+  --bg: #d9e0e3;
+  --fg: #182229;
+  --muted: #4b5c66;
+  --glass: rgba(236, 240, 242, .84);
+  --glass-2: rgba(242, 245, 247, .94);
+  --glass-border: rgba(24, 34, 41, .12);
+  --hl: rgba(255, 255, 255, .7);
+  --chip: rgba(24, 34, 41, .06);
+  --hover: rgba(24, 34, 41, .09);
   --accent: #1c6ee0;
-  --glow: rgba(37, 99, 235, .18);
-  --shadow: 0 12px 36px rgba(40, 70, 140, .18);
-  --orb-op: .45;
+  --glow: rgba(37, 99, 235, .14);
+  --shadow: 0 10px 30px rgba(24, 34, 41, .14);
+  --orb-op: .14;
   --err-bg: #fef2f2;
   --err-fg: #b91c1c;
   color-scheme: light;
@@ -51,7 +51,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; margin: 0; }
 html { scroll-behavior: smooth; }
-body { display: flex; background: var(--bg); color: var(--fg); font: 15px/1.6 var(--font); overflow: hidden; -webkit-font-smoothing: antialiased; }
+body { display: flex; background: var(--bg); color: var(--fg); font: 16px/1.65 var(--font); font-weight: var(--fw, 500); overflow: hidden; }
 button, textarea, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 svg { width: 20px; height: 20px; flex: none; }
@@ -195,7 +195,8 @@ svg { width: 20px; height: 20px; flex: none; }
 .msg.user { justify-content: flex-end; }
 .msg.user .bubble { max-width: min(82%, 620px); padding: 10px 16px; border-radius: calc(20px * var(--rs, 1)) calc(20px * var(--rs, 1)) 6px calc(20px * var(--rs, 1)); color: #fff; overflow-wrap: anywhere; background: var(--grad); border: 1px solid rgba(255, 255, 255, .35); box-shadow: 0 10px 26px var(--sh-accent, rgba(37, 99, 235, .3)), inset 0 1px 0 rgba(255, 255, 255, .5); }
 .avatar { width: 32px; height: 32px; margin-top: 2px; padding: 6px; border-radius: 11px; background: var(--glass-2); border: 1px solid var(--glass-border); box-shadow: inset 0 1px 0 var(--hl), 0 6px 16px rgba(0, 0, 0, .12); object-fit: contain; flex: none; }
-.content { flex: 1; min-width: 0; font-size: 15.5px; line-height: 1.74; overflow-wrap: anywhere; }
+.content { flex: 1; min-width: 0; font-size: 1em; line-height: 1.74; font-weight: var(--fw, 500); overflow-wrap: anywhere; }
+.content a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .content.reveal > * { animation: reveal .6s var(--ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
 .content > :first-child { margin-top: 0; }
 .content > :last-child { margin-bottom: 0; }
@@ -283,8 +284,8 @@ svg { width: 20px; height: 20px; flex: none; }
 
 
 /* ===== v0.6: sistem desain, suasana hati, menu +, panel ===== */
-[data-theme="dark"] { --pop: rgba(14, 22, 44, .96); --line: rgba(255, 255, 255, .1); }
-[data-theme="light"] { --pop: rgba(255, 255, 255, .97); --line: rgba(20, 40, 90, .1); }
+[data-theme="dark"] { --pop: rgba(32, 44, 51, .97); --line: rgba(255, 255, 255, .1); }
+[data-theme="light"] { --pop: rgba(240, 243, 245, .97); --line: rgba(24, 34, 41, .12); }
 .no-motion *, .no-motion *::before, .no-motion *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 .composer-bar .hint { flex: 1; padding-left: 4px; }
 button:disabled { cursor: default; }
@@ -609,19 +610,21 @@ button:disabled { cursor: default; }
 }
 
 .pf-banner {
-  position: relative; width: 100%; height: 184px; border-radius: 20px; overflow: hidden;
-  border: 1px solid var(--glass-border); background: var(--chip);
+  position: relative; width: calc(100% + 40px); height: 210px; margin: -16px -20px 0;
+  border: 0; border-radius: 0; overflow: hidden; background: transparent;
+  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
 }
 .pf-banner-default {
-  position: absolute; inset: 0;
-  background: radial-gradient(circle at 20% 25%, rgba(56, 189, 248, .55), transparent 55%),
-              radial-gradient(circle at 80% 75%, rgba(124, 58, 237, .55), transparent 55%),
+  position: absolute; inset: 0; opacity: .45;
+  background: radial-gradient(circle at 20% 25%, rgba(56, 189, 248, .48), transparent 55%),
+              radial-gradient(circle at 80% 75%, rgba(124, 58, 237, .42), transparent 55%),
               var(--grad);
 }
-.pf-banner-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.pf-banner-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: .9; }
 .pf-banner-media[hidden] { display: none; }
-.pf-banner-shade { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, .55) 0%, transparent 55%); pointer-events: none; }
-.pf-banner-actions { position: absolute; top: 12px; right: 12px; z-index: 4; display: flex; gap: 8px; flex-wrap: nowrap; }
+.pf-banner-shade { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0, 0, 0, .16) 0%, transparent 45%, var(--pop) 100%); pointer-events: none; }
+.pf-banner-actions { position: absolute; top: 14px; right: 16px; z-index: 4; display: flex; gap: 8px; flex-wrap: nowrap; }
 .glass-btn { background: rgba(12, 18, 36, .75); color: #fff; border-color: rgba(255, 255, 255, .35); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); white-space: nowrap; }
 .glass-btn:hover { background: rgba(12, 18, 36, .82); }
 

@@ -3,11 +3,13 @@ const $ = (id) => document.getElementById(id);
 
 /* ===== Model (ganti di sini bila perlu) ===== */
 const MODELS = {
-  chat: "gemini-3.5-flash-lite",       // obrolan harian (cepat)
-  pro: "gemini-3.1-pro-preview",       // Mode Pro (lebih teliti)
-  image: "gemini-3.1-flash-image",     // pembuat & pengedit gambar
-  video: "gemini-omni-1.1-flash",     // pembuat video (Gemini Omni Flash; pengganti Veo 3.1 yang sudah dimatikan 22 Okt 2026)
+  chat: "gemini-3.5-flash-lite",            // obrolan harian (cepat)
+  pro: "gemini-3.1-pro-preview",            // Mode Pro (lebih teliti)
+  image: "gemini-nano-banana-3",            // pembuat & pengedit gambar (Nano Banana 3)
+  video: "gemini-omni-1.2-flash",           // pembuat video (Gemini Omni 1.2 Flash)
 };
+const IMAGE_MODELS = [MODELS.image, "gemini-3.1-flash-lite-image", "gemini-2.5-flash-image"];
+const VIDEO_MODELS = [MODELS.video, "gemini-omni-1.1-flash"];
 // Fitur video butuh API key berbayar (billing aktif). Ubah ke true bila billing sudah aktif.
 const VIDEO_AKTIF = true;
 const MAX_FILE = 18 * 1024 * 1024; // batas total lampiran per pesan (inline)
@@ -27,7 +29,7 @@ const PERSONA =
   "budaya, kesehatan umum, pemrograman, dan lainnya). Jawab jelas dan terstruktur: singkat untuk hal sederhana, " +
   "mendalam untuk hal kompleks. Jika tidak yakin, katakan terus terang dan jangan mengarang. Untuk topik medis, hukum, " +
   "atau keuangan, beri informasi umum dan sarankan konsultasi ke profesional.\n\n" +
-  "KEMAMPUAN: Azura bisa membuat gambar (dari deskripsi atau dari foto pengguna), membuat video AI (dari deskripsi atau foto), menghapus latar belakang foto (hasil PNG transparan), dan mempertajam foto. Jika pengguna meminta, jangan bilang tidak bisa; ajak mereka menulis deskripsinya (mis. \"buatkan gambar ...\") atau lampirkan foto lalu minta (mis. \"hapus latar belakangnya\", \"pertajam foto ini\").\n" +
+  "KEMAMPUAN: Azura bisa membuat gambar (dari deskripsi atau dari foto pengguna), membuat video AI (dari deskripsi atau foto), menghapus latar belakang foto (hasil PNG transparan), dan mempertajam foto. Jika pengguna meminta, jangan bilang tidak bisa; ajak mereka menulis deskripsinya (mis. \"buatkan gambar ...\") atau lampirkan foto lalu minta (mis. \"hapus latar belakangnya\", \"pertajam foto ini\"). Jangan pernah menyuruh pengguna mencari sendiri di Google; jika diminta info lokasi atau peta, jelaskan letak geografis, wilayah administratif, dan koordinatnya secara lengkap serta sertakan tautan peta yang relevan.\n" +
   (VIDEO_AKTIF ? "" : "Azura TIDAK bisa membuat video saat ini (fitur dimatikan karena butuh API berbayar). Jika diminta, katakan terus terang bahwa belum bisa, lalu tawarkan membuat gambar sebagai gantinya.\n") +
   "\n" +
   "EMOSI: kamu boleh mengekspresikan emosi secara natural (senang, ikut sedih, bangga, penasaran, kaget) lewat kata dan " +
@@ -115,20 +117,22 @@ const SUGGESTIONS = [
 
 /* ===== Penyimpanan pengaturan ===== */
 const DEFAULT_SETTINGS = {
-  search: false, pro: false, curhat: false,
+  search: true, pro: false, curhat: false,
   plugins: { url: true, code: false, hooks: [] },
-  video: { provider: "hf", hfSpace: "https://lightricks-ltx-video-distilled.hf.space", hfApi: "generate", hfToken: "", url: "http://127.0.0.1:8000/generate", token: "" },
+  imageProvider: "free",
+  video: { provider: "hf", userPicked: false, hfSpace: "https://lightricks-ltx-video-distilled.hf.space", hfApi: "generate", hfToken: "", url: "http://127.0.0.1:8000/generate", token: "" },
   profile: { name: "Pengguna Azura", bio: "Kreator & Developer", avatarId: "", bannerId: "", bannerType: "" },
   skills: [], conns: [],
-  design: { accent: "laut", font: "sistem", size: 15, radius: 1, blur: 24, overlay: "aurora", overlayOp: 65, motion: true },
+  design: { accent: "laut", font: "sistem", size: 16, weight: 500, radius: 1, blur: 20, overlay: "aurora", overlayOp: 35, motion: true },
 };
 function loadSettings() {
   try {
     const s = JSON.parse(localStorage.getItem("azura_settings") || "{}");
+    const video = { ...DEFAULT_SETTINGS.video, ...(s.video || {}) };
     return {
       ...DEFAULT_SETTINGS, ...s,
       plugins: { ...DEFAULT_SETTINGS.plugins, ...(s.plugins || {}) },
-      video: { ...DEFAULT_SETTINGS.video, ...(s.video || {}) },
+      video,
       profile: { ...DEFAULT_SETTINGS.profile, ...(s.profile || {}) },
       design: { ...DEFAULT_SETTINGS.design, ...(s.design || {}) },
       skills: Array.isArray(s.skills) ? s.skills : [],
@@ -300,7 +304,8 @@ function applyDesign() {
   st.setProperty("--blur", `blur(${d.blur}px) saturate(180%)`);
   st.setProperty("--rs", String(d.radius));
   st.setProperty("--font", (FONTS[d.font] || FONTS.sistem).v);
-  document.body.style.fontSize = d.size + "px";
+  st.setProperty("--fw", String(d.weight || 500));
+  document.body.style.fontSize = (d.size || 16) + "px";
   root.setAttribute("data-overlay", d.overlay || "aurora");
   st.setProperty("--overlay-op", String((d.overlayOp ?? 65) / 100));
   root.classList.toggle("no-motion", !d.motion);
@@ -384,7 +389,7 @@ function inline(s) {
   const codes = [];
   s = s.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(`<code>${c}</code>`); return `\u0000C${codes.length - 1}\u0000`; });
   s = s
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, "$1 ($2)")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
     .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, "$1<em>$2</em>");
   return s.replace(/\u0000C(\d+)\u0000/g, (_, i) => codes[Number(i)]);
@@ -429,6 +434,10 @@ function mediaEl(att) {
     const el = document.createElement(att.kind === "image" ? "img" : "video");
     if (att.kind === "video") { el.controls = true; el.playsInline = true; el.preload = "metadata"; }
     else el.alt = att.name || "gambar";
+    el.onerror = () => {
+      wrap.className = "media file missing";
+      wrap.innerHTML = icon("i-file") + `<span>${esc(att.name || att.kind)} (gagal memutar media)</span>`;
+    };
     wrap.appendChild(el);
     mediaGet(att.id).then((b) => {
       if (!b) { wrap.className = "media file missing"; wrap.innerHTML = icon("i-file") + `<span>${esc(att.name || att.kind)} (tidak tersimpan)</span>`; return; }
@@ -770,13 +779,24 @@ async function shrinkImage(file) {
 
 async function handleFiles(fileList) {
   for (const f of [...fileList]) {
-    let mime = f.type, kind;
-    if (mime.startsWith("image/")) kind = "image";
-    else if (mime.startsWith("video/")) kind = "video";
-    else if (mime.startsWith("audio/")) kind = "audio";
-    else if (mime === "application/pdf") kind = "file";
-    else if (mime.startsWith("text/") || TEXT_EXT.test(f.name)) { kind = "file"; mime = "text/plain"; }
-    else { toast(`Format "${f.name}" belum didukung. Coba PDF, teks, CSV, gambar, video, atau audio.`); continue; }
+    let mime = f.type || "", kind;
+    const nameL = (f.name || "").toLowerCase();
+    if (mime.startsWith("image/") || /\.(jpe?g|png|gif|webp|bmp|heic|heif|avif)$/i.test(nameL)) {
+      kind = "image";
+      if (!mime.startsWith("image/")) mime = nameL.endsWith(".png") ? "image/png" : nameL.endsWith(".webp") ? "image/webp" : "image/jpeg";
+    } else if (mime.startsWith("video/") || /\.(mp4|webm|mov|m4v|3gp|mkv|avi)$/i.test(nameL)) {
+      kind = "video";
+      if (!mime.startsWith("video/")) mime = nameL.endsWith(".webm") ? "video/webm" : "video/mp4";
+    } else if (mime.startsWith("audio/") || /\.(mp3|wav|m4a|ogg|aac|flac)$/i.test(nameL)) {
+      kind = "audio";
+      if (!mime.startsWith("audio/")) mime = "audio/mpeg";
+    } else if (mime === "application/pdf" || nameL.endsWith(".pdf")) {
+      kind = "file"; mime = "application/pdf";
+    } else if (mime.startsWith("text/") || TEXT_EXT.test(f.name)) {
+      kind = "file"; mime = "text/plain";
+    } else {
+      toast(`Format "${f.name}" belum didukung. Coba PDF, teks, CSV, gambar, video, atau audio.`); continue;
+    }
     let file = kind === "image" ? await shrinkImage(f) : f;
     try { file = new File([await file.arrayBuffer()], file.name || f.name, { type: file.type || mime }); }
     catch { toast(`"${f.name}" tidak bisa dibaca. Coba pilih ulang berkasnya.`); continue; }
@@ -975,6 +995,12 @@ function pluginsHTML() {
     <h3>Bawaan</h3>
     <div class="row"><span class="row-emoji">🔗</span><div class="row-main"><b>Baca tautan</b><small>Azura membaca isi halaman dari link yang kamu tempel</small></div>${sw(settings.plugins.url, "plug-url")}</div>
     <div class="row"><span class="row-emoji">🧮</span><div class="row-main"><b>Eksekusi kode</b><small>Menghitung dengan kode supaya angkanya tepat (otomatis aktif di Mode Pro)</small></div>${sw(settings.plugins.code, "plug-code")}</div>
+    <h3>Gambar AI</h3>
+    <p class="sheet-note">Mode <b>Gratis (Pollinations Flux)</b> berjalan tanpa billing/API berbayar. Pilih <b>Gemini (Nano Banana 3)</b> hanya jika API key sudah mengaktifkan billing.</p>
+    <div class="opts" style="margin-bottom:10px">
+      <button type="button" class="opt${(settings.imageProvider || "free") === "free" ? " on" : ""}" data-act="img-prov" data-v="free">Gratis (Pollinations Flux)</button>
+      <button type="button" class="opt${settings.imageProvider === "gemini" ? " on" : ""}" data-act="img-prov" data-v="gemini">Gemini Nano Banana 3 (Berbayar)</button>
+    </div>
     <h3>Video AI (Gratis &amp; Terenkripsi)</h3>
     <p class="sheet-note">Semua token disimpan terenkripsi (AES-GCM) di perangkat ini. Untuk privasi maksimal di Hugging Face, duplikat Space menjadi <b>Private Space</b> gratis di akunmu agar prompt tidak tercatat di galeri publik.</p>
     <div class="form">
@@ -1013,12 +1039,14 @@ function designHTML() {
   const d = settings.design;
   const chips = (obj, cur, act) => Object.entries(obj).map(([k, v]) => `<button type="button" class="opt${cur === k ? " on" : ""}" data-act="${act}" data-v="${k}">${esc(v.n)}</button>`).join("");
   const swatches = Object.entries(ACCENTS).map(([k, v]) => `<button type="button" class="swatch${d.accent === k ? " on" : ""}" data-act="d-accent" data-v="${k}" style="background:linear-gradient(135deg,${v.a},${v.b})" aria-label="${esc(v.n)}" title="${esc(v.n)}"></button>`).join("");
-  const sizes = [[14, "Kecil"], [15, "Normal"], [17, "Besar"]].map(([n, l]) => `<button type="button" class="opt${d.size === n ? " on" : ""}" data-act="d-size" data-v="${n}">${l}</button>`).join("");
+  const sizes = [[15, "Kecil"], [16, "Normal"], [18, "Besar"]].map(([n, l]) => `<button type="button" class="opt${d.size === n ? " on" : ""}" data-act="d-size" data-v="${n}">${l}</button>`).join("");
+  const weights = [[400, "Tipis"], [500, "Agak Tebal"], [600, "Tebal"]].map(([n, l]) => `<button type="button" class="opt${(d.weight || 500) === n ? " on" : ""}" data-act="d-weight" data-v="${n}">${l}</button>`).join("");
   const radii = [[0.5, "Tajam"], [1, "Normal"], [1.35, "Bulat"]].map(([n, l]) => `<button type="button" class="opt${d.radius === n ? " on" : ""}" data-act="d-radius" data-v="${n}">${l}</button>`).join("");
   return `
     <p class="sheet-note">Atur tampilan Azura. Perubahan langsung terlihat dan tersimpan otomatis.</p>
     <h3>Warna aksen</h3><div class="swatches">${swatches}</div>
     <h3>Font</h3><div class="opts">${chips(FONTS, d.font, "d-font")}</div>
+    <h3>Ketebalan huruf</h3><div class="opts">${weights}</div>
     <h3>Ukuran teks</h3><div class="opts">${sizes}</div>
     <h3>Sudut</h3><div class="opts">${radii}</div>
     <h3>Overlay latar pro</h3><div class="opts">${chips(OVERLAYS, d.overlay || "aurora", "d-overlay")}</div>
@@ -1106,7 +1134,8 @@ $("sheet-body").addEventListener("click", async (e) => {
   // Plugin
   if (act === "plug-url") { settings.plugins.url = !settings.plugins.url; redo(); return; }
   if (act === "plug-code") { settings.plugins.code = !settings.plugins.code; redo(); return; }
-  if (act === "vid-prov") { settings.video.provider = v; redo(); return; }
+  if (act === "img-prov") { settings.imageProvider = v; redo(); return; }
+  if (act === "vid-prov") { settings.video.provider = v; settings.video.userPicked = true; redo(); return; }
   if (act === "vid-preset-url") { if ($("v-sh-url")) $("v-sh-url").value = b.dataset.u; return; }
   if (act === "vid-save") {
     if (settings.video.provider === "hf") {
@@ -1154,6 +1183,7 @@ $("sheet-body").addEventListener("click", async (e) => {
   if (act === "d-accent") d.accent = v;
   else if (act === "d-font") d.font = v;
   else if (act === "d-size") d.size = Number(v);
+  else if (act === "d-weight") d.weight = Number(v);
   else if (act === "d-radius") d.radius = Number(v);
   else if (act === "d-overlay") d.overlay = v;
   else if (act === "d-motion") d.motion = !d.motion;
@@ -1320,16 +1350,24 @@ async function removeBgBlob(blob, mime) {
   const px = sctx.getImageData(0, 0, 64, 64).data;
   const key = keyFrac(px, "green") <= keyFrac(px, "magenta") ? "green" : "magenta";
   const hex = key === "green" ? "#00FF00 (pure chroma-key green)" : "#FF00FF (pure magenta)";
-  const v = await invoke("gemini_post", {
-    path: `models/${MODELS.image}:generateContent`,
-    body: {
-      contents: [{ role: "user", parts: [
-        { inlineData: { mimeType: mime, data: await toB64(blob) } },
-        { text: `Edit this photo: replace the ENTIRE background with a perfectly flat, solid ${hex} with no shadows, gradients, reflections or texture. Keep the main subject exactly as it is (same pose, colors, details, hair and edges). Do not add or remove anything else, and do not use that background color on the subject.` },
-      ] }],
-      generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
-    },
-  });
+  const imgBody = {
+    contents: [{ role: "user", parts: [
+      { inlineData: { mimeType: mime, data: await toB64(blob) } },
+      { text: `Edit this photo: replace the ENTIRE background with a perfectly flat, solid ${hex} with no shadows, gradients, reflections or texture. Keep the main subject exactly as it is (same pose, colors, details, hair and edges). Do not add or remove anything else, and do not use that background color on the subject.` },
+    ] }],
+    generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
+  };
+  let v, lastErr;
+  for (const m of IMAGE_MODELS) {
+    try {
+      v = await invoke("gemini_post", { path: `models/${m}:generateContent`, body: imgBody });
+      break;
+    } catch (err) {
+      lastErr = err;
+      if (/api key|api_key|unauthenticated|401|terhubung|belum dipasang/i.test(String(err))) throw err;
+    }
+  }
+  if (!v) throw lastErr;
   const rp = (v.candidates && v.candidates[0] && v.candidates[0].content && v.candidates[0].content.parts) || [];
   const p = rp.find((x) => (x.inlineData || x.inline_data));
   const inl = p && (p.inlineData || p.inline_data);
@@ -1361,7 +1399,49 @@ async function doTool(mode, um, tunggu) {
   return { role: "model", text, mood: "bangga", media: [{ id, name: `${base}-${mode === "sharpen" ? "tajam" : "tanpa-latar"}.${r.ext}`, mime: r.mime, kind: "image", gen: true }] };
 }
 
+async function doImageFree(um, tunggu) {
+  setStatus(tunggu, "Menyiapkan prompt gambar gratis…");
+  let promptEn = (um.text || "beautiful aesthetic illustration").trim();
+  try {
+    const tr = await invoke("gemini_post", {
+      path: `models/${MODELS.chat}:generateContent`,
+      body: {
+        contents: [{ role: "user", parts: [{ text: `Translate and expand this image request into a concise, vivid English image generation prompt (max 45 words, no quotes, no explanation): ${promptEn}` }] }],
+      },
+    });
+    const t = readParts(tr).text.trim();
+    if (t) promptEn = t.slice(0, 260);
+  } catch {}
+  setStatus(tunggu, "Lagi menggambar (Gratis · Flux)…");
+  const seed = Math.floor(Math.random() * 1000000);
+  let b64 = null, lastErr = null;
+  for (const mdl of ["flux", "turbo"]) {
+    try {
+      const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(promptEn)}?width=1024&height=1024&model=${mdl}&nologo=true&seed=${seed}`;
+      b64 = await invoke("http_download", { url, headers: null });
+      if (b64) break;
+    } catch (err) { lastErr = err; }
+  }
+  if (!b64) throw lastErr || new Error("Gagal membuat gambar gratis. Periksa koneksi internet dan coba lagi.");
+  const blob = fromB64(b64, "image/jpeg");
+  const id = uid();
+  await mediaPut(id, blob);
+  return {
+    role: "model",
+    text: "Nih gambarnya! ✨ (Dibuat gratis lewat Pollinations Flux)",
+    mood: "bangga",
+    media: [{ id, name: "gambar-azura.jpg", mime: "image/jpeg", kind: "image", gen: true }],
+  };
+}
+
 async function doImage(um, tunggu) {
+  const hasAtt = (um.media || []).some((a) => a.kind === "image");
+  if ((settings.imageProvider || "free") === "free") {
+    if (hasAtt) {
+      throw new Error("Edit foto dengan AI membutuhkan Gemini Nano Banana 3 (billing aktif). Untuk gratis, kamu bisa pakai fitur Pertajam foto (+ → Pertajam foto) atau buat gambar baru dari teks.");
+    }
+    return doImageFree(um, tunggu);
+  }
   setStatus(tunggu, "Lagi gambar…");
   const parts = [];
   for (const a of um.media || []) {
@@ -1372,10 +1452,18 @@ async function doImage(um, tunggu) {
     } catch { throw new Error("Foto tidak bisa dibaca. Coba pilih ulang fotonya (jangan dari cloud/galeri yang belum terunduh)."); }
   }
   parts.push({ text: um.text || "Buat gambar yang indah dan menarik." });
-  const v = await invoke("gemini_post", {
-    path: `models/${MODELS.image}:generateContent`,
-    body: { contents: [{ role: "user", parts }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } },
-  });
+  const body = { contents: [{ role: "user", parts }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } };
+  let v, lastErr;
+  for (const m of IMAGE_MODELS) {
+    try {
+      v = await invoke("gemini_post", { path: `models/${m}:generateContent`, body });
+      break;
+    } catch (err) {
+      lastErr = err;
+      if (/api key|api_key|unauthenticated|401|terhubung|belum dipasang/i.test(String(err))) throw err;
+    }
+  }
+  if (!v) throw lastErr;
   const rp = (v.candidates && v.candidates[0] && v.candidates[0].content && v.candidates[0].content.parts) || [];
   let caption = "";
   const media = [];
@@ -1550,16 +1638,30 @@ async function doVideo(um, tunggu) {
     setStatus(tunggu, `Lagi render video… ${secs} dtk (biasanya 1-3 menit)`);
   }, 1000);
 
-  let res;
+  let res, lastErr;
   try {
-    res = await invoke("gemini_post", {
-      path: "interactions",
-      body: {
-        model: MODELS.video,
-        input: input.length === 1 ? input[0].text : input,
-        response_format: { type: "video", aspect_ratio: "16:9", delivery: "uri" },
-      },
-    });
+    for (const m of VIDEO_MODELS) {
+      try {
+        res = await invoke("gemini_post", {
+          path: "interactions",
+          body: {
+            model: m,
+            input: input.length === 1 ? input[0].text : input,
+            response_format: { type: "video", aspect_ratio: "16:9", delivery: "uri" },
+          },
+        });
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (!/not found|404|is not supported|model/i.test(String(err))) throw err;
+      }
+    }
+    if (!res) throw lastErr;
+    while (res.id && (res.status === "in_progress" || res.status === "processing" || res.status === "queued")) {
+      if (Date.now() - t0 > 240000) throw new Error("Pembuatan video terlalu lama. Coba lagi nanti.");
+      await new Promise((r) => setTimeout(r, 4000));
+      res = await invoke("gemini_get", { path: `interactions/${res.id}` });
+    }
   } finally {
     clearInterval(tick);
   }

@@ -57,7 +57,7 @@ async fn gemini_post(path: String, body: Value) -> Result<Value, String> {
     if path.contains("..") || path.starts_with('/') {
         return Err("Path tidak valid.".into());
     }
-    let res = reqwest::Client::new()
+    let res = http_client(300)?
         .post(format!("{BASE}{path}"))
         .header("x-goog-api-key", API_KEY)
         .json(&body)
@@ -79,7 +79,7 @@ async fn gemini_get(path: String) -> Result<Value, String> {
     if path.contains("..") || path.starts_with('/') {
         return Err("Path tidak valid.".into());
     }
-    let res = reqwest::Client::new()
+    let res = http_client(60)?
         .get(format!("{BASE}{path}"))
         .header("x-goog-api-key", API_KEY)
         .send()
@@ -98,11 +98,16 @@ async fn gemini_get(path: String) -> Result<Value, String> {
 #[tauri::command]
 async fn gemini_download(uri: String) -> Result<String, String> {
     cek_key()?;
-    if !uri.starts_with("https://generativelanguage.googleapis.com/") {
+    let target = if uri.starts_with("files/") {
+        format!("{BASE}{uri}:download?alt=media")
+    } else {
+        uri.clone()
+    };
+    if !target.starts_with("https://generativelanguage.googleapis.com/") {
         return Err("Alamat unduhan tidak diizinkan.".into());
     }
-    let res = reqwest::Client::new()
-        .get(&uri)
+    let res = http_client(180)?
+        .get(&target)
         .header("x-goog-api-key", API_KEY)
         .send()
         .await
