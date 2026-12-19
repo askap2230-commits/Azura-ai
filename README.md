@@ -1,4 +1,4 @@
-# Azura AI v0.9.8
+# Azura AI v0.9.9
 
 Asisten AI desktop & Android berbasis **Tauri v2** + **Gemini API**.
 
@@ -69,3 +69,16 @@ Hasil: `src-tauri/target/release/bundle/`
 
 ## Catatan v0.8.2
 Fitur video dimatikan (butuh API berbayar). Untuk menyalakan lagi: ubah `VIDEO_AKTIF` menjadi `true` di bagian atas `src/main.js`.
+
+## Build APK Android lewat GitHub Actions
+
+Paket ini menyertakan workflow khusus Android di `.github/workflows/build-android.yml`.
+
+1. Unggah/push seluruh folder proyek ke repository GitHub milikmu.
+2. Buka **Settings → Secrets and variables → Actions → New repository secret**.
+3. Buat secret bernama `GEMINI_API_KEY` dan isi dengan API key Gemini milikmu.
+4. Buka tab **Actions → Build Azura AI Android APK → Run workflow**.
+5. Setelah selesai, buka hasil run dan unduh artifact **Azura-AI-Android-APK**. Di dalamnya ada `Azura-AI.apk` dan `Azura-AI-Android.zip`.
+6. Pindahkan APK ke ponsel Android, lalu buka untuk memasang. Jika diminta, izinkan instalasi dari sumber tersebut.
+
+**Penting:** build ini membutuhkan GitHub Actions karena lingkungan lokal harus memiliki Rust, Android SDK, dan NDK. APK ditandatangani dengan kunci sementara untuk build tersebut; versi berikutnya mungkin perlu menghapus aplikasi lama sebelum memasang APK baru. API key Gemini dikompilasi ke aplikasi sesuai arsitektur proyek saat ini, jadi jangan membagikan APK secara publik atau ke orang yang tidak dipercaya.

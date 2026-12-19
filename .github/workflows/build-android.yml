@@ -1,0 +1,135 @@
+name: Build Azura AI Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK and NDK
+        shell: bash
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
+
+      - name: Setup Rust Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Check Gemini API key secret
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "Tambahkan GEMINI_API_KEY di Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Install project dependencies
+        run: npm install
+
+      - name: Generate app icons
+        run: npx tauri icon app-icon.png
+
+      - name: Initialize Android project and microphone permission
+        shell: bash
+        run: |
+          npx tauri android init
+          MANIFEST="src-tauri/gen/android/app/src/main/AndroidManifest.xml"
+          python3 - "$MANIFEST" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text()
+          permissions = [
+              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
+              '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
+          ]
+          for permission in permissions:
+              if permission not in s:
+                  s = s.replace('<application', permission + '\n    <application', 1)
+          p.write_text(s)
+          PY
+          grep -n "RECORD_AUDIO" "$MANIFEST"
+
+      - name: Build release APK
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: npx tauri android build --apk --target aarch64
+
+      - name: Sign APK and create ZIP package
+        shell: bash
+        run: |
+          set -euo pipefail
+          RAW_APK="$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*.apk' | head -n 1)"
+          test -n "$RAW_APK"
+          keytool -genkeypair -v \
+            -keystore android-release.keystore \
+            -alias azura \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass azura123 -keypass azura123 \
+            -dname "CN=Azura AI, OU=App, O=Azura, L=Indonesia, ST=Indonesia, C=ID"
+          ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign | sort | tail -n 1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)"
+          "$ZIPALIGN" -f -p 4 "$RAW_APK" Azura-AI-aligned.apk
+          "$APKSIGNER" sign --ks android-release.keystore \
+            --ks-pass pass:azura123 --key-pass pass:azura123 \
+            --out Azura-AI.apk Azura-AI-aligned.apk
+          "$APKSIGNER" verify --verbose Azura-AI.apk
+          printf '%s\n' \
+            'Azura AI Android APK' \
+            '' \
+            'Instal: pindahkan Azura-AI.apk ke perangkat Android lalu buka file APK.' \
+            'Jika diminta, izinkan instalasi dari sumber ini.' \
+            '' \
+            'Catatan: APK ini ditandatangani dengan kunci sementara untuk build ini.' \
+            'Untuk memasang versi berikutnya sebagai update tanpa uninstall, gunakan' \
+            'keystore tetap milik pengembang pada workflow.' > INSTALL.txt
+          zip -j Azura-AI-Android.zip Azura-AI.apk INSTALL.txt
+
+      - name: Upload APK and ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Azura-AI-Android-APK
+          path: |
+            Azura-AI.apk
+            Azura-AI-Android.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload APK and ZIP ke GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="app-v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" Azura-AI.apk Azura-AI-Android.zip --clobber
+          else
+            gh release create "$TAG" Azura-AI.apk Azura-AI-Android.zip \
+              --title "Azura AI v$VERSION" \
+              --notes "Unduh Azura-AI.apk atau Azura-AI-Android.zip di bagian Assets."
+          fi
