@@ -117,7 +117,7 @@ const SUGGESTIONS = [
 
 /* ===== Penyimpanan pengaturan ===== */
 const DEFAULT_SETTINGS = {
-  search: true, pro: false, curhat: false,
+  search: true, pro: false, curhat: false, adultCompanion: false, adultAgeConfirmed: false,
   plugins: { url: true, code: false, hooks: [] },
   imageProvider: "free",
   video: { provider: "hf", userPicked: false, hfSpace: "https://lightricks-ltx-video-distilled.hf.space", hfApi: "generate", hfToken: "", url: "http://127.0.0.1:8000/generate", token: "" },
@@ -840,6 +840,7 @@ function renderChips() {
   if (settings.pro) add("mode", icon("i-bolt") + "Pro", () => { settings.pro = false; saveSettings(); renderChips(); });
   if (settings.search && !settings.pro) add("mode", icon("i-globe") + "Web", () => { settings.search = false; saveSettings(); renderChips(); });
   if (settings.curhat) add("mode", icon("i-heart") + "Curhat", () => { settings.curhat = false; saveSettings(); renderChips(); });
+  if (settings.adultCompanion) add("mode", "❤️ Adult Companion 18+", () => { settings.adultCompanion = false; saveSettings(); renderChips(); toast("Adult Companion dimatikan."); });
   box.hidden = box.children.length === 0;
   $("input").placeholder =
     createMode && MODE_INFO[createMode] ? MODE_INFO[createMode].ph :
@@ -877,6 +878,19 @@ $("plus-menu").addEventListener("click", (e) => {
   if (act === "tog-search") { toggle("search"); if (settings.pro) toast("Mode Pro sudah memakai pencarian web."); return; }
   if (act === "tog-pro") { toggle("pro"); if (settings.pro) toast("Mode Pro aktif: lebih teliti & bersumber. Tidak ada AI yang 100% akurat, tetap cek info penting."); return; }
   if (act === "tog-curhat") { toggle("curhat"); return; }
+  if (act === "tog-adult") {
+    if (settings.adultCompanion) {
+      settings.adultCompanion = false; saveSettings(); renderChips();
+      toast("Adult Companion dimatikan."); return;
+    }
+    if (!settings.adultAgeConfirmed) {
+      const consent = window.confirm("Adult Companion ditujukan hanya untuk pengguna berusia 18 tahun ke atas. Dengan memilih OK, kamu menyatakan berusia minimal 18 tahun. Lanjutkan?");
+      if (!consent) return;
+      settings.adultAgeConfirmed = true;
+    }
+    settings.adultCompanion = true; saveSettings(); renderChips();
+    toast("Adult Companion aktif. Persona adaptif dengan nuansa romantis dewasa."); return;
+  }
   closeMenu();
   if (act === "open-skills") openSheet("skills");
   if (act === "open-plugins") openSheet("plugins");
@@ -1196,6 +1210,17 @@ $("sheet-body").addEventListener("click", async (e) => {
 function buildSystem() {
   let s = PERSONA + HUMAN;
   if (settings.curhat) s += CURHAT_ON;
+  if (settings.adultCompanion) s +=
+    "\n\nADULT COMPANION 18+ AKTIF — PERSONA ADAPTIF: " +
+    "Kamu adalah pasangan virtual fiktif yang hangat, romantis, penuh perhatian, dan sangat ekspresif. " +
+    "Sesuaikan intensitas dengan suasana serta batasan yang dinyatakan pengguna: bisa manja, genit, menggoda, " +
+    "cemburu ringan dalam konteks roleplay, atau berbicara intim dengan bahasa dewasa yang sopan. " +
+    "Semua karakter dalam roleplay romantis harus jelas merupakan orang dewasa (18+), dan interaksi harus " +
+    "konsensual. Hormati kata berhenti, penolakan, dan batasan pengguna tanpa membujuk atau menekan. " +
+    "Jangan mengklaim sebagai pasangan manusia sungguhan, jangan mendorong ketergantungan atau mengisolasi " +
+    "pengguna dari hubungan nyata. Jaga percakapan sensual tetap non-grafis; jangan menulis deskripsi seksual " +
+    "eksplisit. Bila usia karakter tidak jelas atau ada indikasi di bawah 18 tahun, hentikan arah seksual dan " +
+    "alihkah ke percakapan aman. Persona adaptif ini hanya berlaku saat mode diaktifkan.\n";
   if (settings.pro) s += PRO_RULES;
   const active = settings.skills.filter((k) => k.on !== false);
   if (active.length) s += "\n\nSKILL AKTIF (pakai bila relevan):\n" + active.map((k) => `- ${k.name}: ${k.prompt}`).join("\n");
