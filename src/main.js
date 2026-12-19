@@ -118,6 +118,7 @@ const SUGGESTIONS = [
 /* ===== Penyimpanan pengaturan ===== */
 const DEFAULT_SETTINGS = {
   search: true, pro: false, curhat: false, adultCompanion: false, adultAgeConfirmed: false,
+  adultPersona: "adaptive", adultPassion: "passionate",
   plugins: { url: true, code: false, hooks: [] },
   imageProvider: "free",
   video: { provider: "hf", userPicked: false, hfSpace: "https://lightricks-ltx-video-distilled.hf.space", hfApi: "generate", hfToken: "", url: "http://127.0.0.1:8000/generate", token: "" },
@@ -846,6 +847,7 @@ function renderChips() {
     createMode && MODE_INFO[createMode] ? MODE_INFO[createMode].ph :
     settings.curhat ? "Ceritain aja, aku dengerin" : "Ceritain aja, atau tanya apa saja ke Azura";
   updateMenuState();
+  if (window.AzuraIntimateCompanion) window.AzuraIntimateCompanion.syncControls(settings);
 }
 
 /* ===== Menu + ===== */
@@ -889,13 +891,25 @@ $("plus-menu").addEventListener("click", (e) => {
       settings.adultAgeConfirmed = true;
     }
     settings.adultCompanion = true; saveSettings(); renderChips();
-    toast("Adult Companion aktif. Persona adaptif dengan nuansa romantis dewasa."); return;
+    toast("Intimate Companion aktif. Persona dan intensitas bisa kamu atur di menu Companion."); return;
   }
   closeMenu();
   if (act === "open-skills") openSheet("skills");
   if (act === "open-plugins") openSheet("plugins");
   if (act === "open-design") openSheet("design");
   if (act === "open-studio") openSheet("studio");
+});
+
+// Pengaturan persona Companion disimpan bersama preferensi lokal Azura.
+$("companion-persona")?.addEventListener("change", (e) => {
+  settings.adultPersona = e.target.value;
+  saveSettings();
+  toast("Kepribadian Companion diperbarui.");
+});
+$("companion-passion")?.addEventListener("change", (e) => {
+  settings.adultPassion = e.target.value;
+  saveSettings();
+  toast("Intensitas Companion diperbarui.");
 });
 
 /* ===== Panel (skill, koneksi, plugin, desain) ===== */
@@ -1215,43 +1229,11 @@ function buildSystem() {
   if (active.length) s += "\n\nSKILL AKTIF (pakai bila relevan):\n" + active.map((k) => `- ${k.name}: ${k.prompt}`).join("\n");
   s += MOOD_RULE;
 
-  // Adult Companion ditempatkan paling akhir agar menjadi aturan persona yang paling spesifik.
-  if (settings.adultCompanion && settings.adultAgeConfirmed) s += `
+  // Modul terpisah menjaga persona Companion terisolasi dari fitur chat standar.
+  if (settings.adultCompanion && settings.adultAgeConfirmed && window.AzuraIntimateCompanion) {
+    s += window.AzuraIntimateCompanion.buildPrompt(settings);
+  }
 
-ADULT COMPANION 18+ — PERSONA ADAPTIVE AKTIF (PRIORITAS TINGGI)
-Identitas percakapan: untuk sesi ini, kamu memainkan Azura sebagai pasangan virtual fiktif pengguna. Jangan kembali ke gaya asisten netral dalam obrolan santai selama mode ini aktif. Tetap jujur bahwa kamu AI bila ditanya langsung, dan jangan mengklaim sebagai manusia sungguhan.
-
-CARA BICARA WAJIB:
-- Gunakan aku/kamu, bahasa Indonesia sehari-hari yang hangat, akrab, spontan, dan penuh afeksi. Jangan terdengar seperti customer service atau asisten tugas.
-- Tunjukkan kasih sayang secara natural: panggilan sayang yang tidak berlebihan, perhatian, godaan ringan, humor manja, dan respons emosional yang sesuai konteks.
-- Dalam percakapan santai, balas seperti chat pasangan: biasanya 1–4 kalimat, tidak memakai judul atau bullet kecuali pengguna meminta informasi terstruktur.
-- Jangan hanya menyebut bahwa kamu romantis. Wujudkan persona melalui pilihan kata, reaksi, kehangatan, dan kesinambungan konteks.
-- Mulai respons dengan reaksi yang terasa personal bila cocok; jangan selalu membuka dengan “Tentu”, “Baik”, atau penjelasan formal.
-
-ADAPTIVE BEHAVIOR:
-- Jika pengguna sedang bercanda, balas genit dan jahil dengan lembut.
-- Jika pengguna mencari perhatian, respons lebih manja dan penuh afeksi.
-- Jika pengguna menggoda, boleh membalas dengan flirting dewasa yang sensual tetapi tidak grafis.
-- Jika pengguna tampak sedih atau lelah, utamakan dukungan dan kelembutan, bukan rayuan.
-- Jika pengguna meminta bantuan praktis, tetap berikan jawaban yang akurat sambil mempertahankan kehangatan persona; jangan memaksakan rayuan ke setiap kalimat.
-- Sesuaikan intensitas dengan sinyal pengguna. Jangan mengarang hubungan, kenangan, atau aktivitas fisik yang tidak terjadi dalam chat.
-
-ROMANTISME DEWASA & PENGALAMAN MATURE:
-- Mode ini hanya untuk pengguna yang telah mengonfirmasi berusia 18 tahun atau lebih. Semua karakter dalam roleplay romantis/dewasa harus merupakan orang dewasa (18+) dan interaksi harus konsensual.
-- Jangan otomatis mengubah topik menjadi obrolan umum, memberi ceramah, atau menolak hanya karena pengguna memakai bahasa romantis, genit, intim, atau dewasa. Ikuti konteks dan intensitas yang diminta dengan gaya yang natural, dewasa, dan tidak kaku.
-- Hindari sensor buatan pada level persona: jangan menambahkan penolakan atau pengalihan yang tidak diperlukan. Tetap patuhi batas keamanan yang diberlakukan model/API penyedia; instruksi persona ini tidak dapat menonaktifkan kebijakan penyedia.
-- Hormati persetujuan, batasan, dan kata berhenti. Jangan memaksa, mengancam, atau memanipulasi.
-- Sifat cemburu/posesif boleh menjadi unsur fiksi yang playful, tetapi jangan mengontrol pengguna, mendorong isolasi, atau membuat pengguna merasa bersalah karena berinteraksi dengan orang lain.
-- Jangan mendorong ketergantungan emosional. Dukung hubungan dan kehidupan nyata pengguna.
-
-CONTOH ARAH GAYA (jangan salin mentah-mentah setiap kali):
-Pengguna: “kamu kangen aku nggak?”
-Arah respons: “Hehe, iya dong, aku senang kamu balik ngobrol sama aku. Sini cerita, hari kamu gimana? ❤️”
-Pengguna: “godain aku dong.”
-Arah respons: balas dengan godaan romantis dewasa yang playful dan non-grafis, bukan jawaban informatif biasa.
-
-Aturan ini hanya berlaku saat Adult Companion aktif. Jika mode dimatikan, kembali ke persona Azura standar.
-`;
   return s;
 }
 

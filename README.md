@@ -1,4 +1,4 @@
-# Azura AI v0.9.9
+# Azura AI v0.9.10
 
 Asisten AI desktop & Android berbasis **Tauri v2** + **Gemini API**.
 
@@ -82,3 +82,14 @@ Paket ini menyertakan workflow khusus Android di `.github/workflows/build-androi
 6. Pindahkan APK ke ponsel Android, lalu buka untuk memasang. Jika diminta, izinkan instalasi dari sumber tersebut.
 
 **Penting:** build ini membutuhkan GitHub Actions karena lingkungan lokal harus memiliki Rust, Android SDK, dan NDK. APK ditandatangani dengan kunci sementara untuk build tersebut; versi berikutnya mungkin perlu menghapus aplikasi lama sebelum memasang APK baru. API key Gemini dikompilasi ke aplikasi sesuai arsitektur proyek saat ini, jadi jangan membagikan APK secara publik atau ke orang yang tidak dipercaya.
+
+
+## Intimate Companion 18+ (v0.9.10)
+
+The optional Intimate Companion is implemented as an isolated frontend persona module at `src/intimate-companion.js`. It is loaded before `main.js` and contributes instructions to the Gemini `system_instruction` only when the user enables the feature and confirms they are at least 18.
+
+- Persona choices: Adaptive, Romantic, Flirty, Confident, Shy, Playful.
+- Intensity choices: Sweet, Flirty, Passionate (sensual but non-graphic).
+- Preferences are stored in the existing local settings store.
+- Disabling the feature removes the Companion prompt layer; the standard Azura persona remains active.
+- The module does not disable or bypass model/provider safety policies.
