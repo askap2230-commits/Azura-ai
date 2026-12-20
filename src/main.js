@@ -71,15 +71,15 @@ const MOOD_RULE =
   "menyebut atau menjelaskannya.";
 
 const MOODS = {
-  senang:  { e: "😊", l: "Senang",     c: "#fbbf24" },
-  semangat:{ e: "🔥", l: "Semangat",   c: "#fb7185" },
-  peduli:  { e: "🤗", l: "Peduli",     c: "#f472b6" },
-  sedih:   { e: "🥺", l: "Ikut sedih", c: "#818cf8" },
-  kaget:   { e: "😮", l: "Kaget",      c: "#34d399" },
-  mikir:   { e: "🤔", l: "Lagi mikir", c: "#22d3ee" },
-  bangga:  { e: "🥹", l: "Bangga",     c: "#a78bfa" },
-  santai:  { e: "😎", l: "Santai",     c: "#38bdf8" },
-  tawa:    { e: "😂", l: "Ngakak",     c: "#f59e0b" },
+  senang:  { e: "😊", l: "Senang",     c: "#d9d9d9" },
+  semangat:{ e: "🔥", l: "Semangat",   c: "#bfbfbf" },
+  peduli:  { e: "🤗", l: "Peduli",     c: "#a6a6a6" },
+  sedih:   { e: "🥺", l: "Ikut sedih", c: "#808080" },
+  kaget:   { e: "😮", l: "Kaget",      c: "#e6e6e6" },
+  mikir:   { e: "🤔", l: "Lagi mikir", c: "#999999" },
+  bangga:  { e: "🥹", l: "Bangga",     c: "#cccccc" },
+  santai:  { e: "😎", l: "Santai",     c: "#b3b3b3" },
+  tawa:    { e: "😂", l: "Ngakak",     c: "#d0d0d0" },
 };
 
 const SKILL_LIBRARY = [
@@ -90,14 +90,11 @@ const SKILL_LIBRARY = [
   { key: "career", emoji: "💼", name: "Pelatih Karier", desc: "CV, wawancara, negosiasi gaji", prompt: "Bantu CV, wawancara, dan negosiasi gaji: tanyakan konteks singkat, beri contoh kalimat siap pakai, dan simulasikan wawancara bila diminta." },
   { key: "chef", emoji: "🍳", name: "Chef Rumahan", desc: "Resep dari bahan yang ada", prompt: "Untuk resep, pakai bahan yang tersedia di rumah, beri takaran jelas, langkah ringkas, dan tips pengganti bahan yang mudah didapat di Indonesia." },
   { key: "analyst", emoji: "📊", name: "Analis Data", desc: "Hitungan transparan + batas keandalan", prompt: "Untuk data dan angka: sebutkan asumsi, tunjukkan langkah hitung, ringkas temuan, dan tandai batas keandalan datanya." },
+  { key: "companion18", emoji: "💬", name: "Teman Virtual", desc: "Gaya percakapan personal dan romantis (18+)", prompt: "Gunakan gaya percakapan personal yang hangat, romantis, adaptif, dan penuh afeksi bila konteksnya sesuai. Jaga interaksi tetap konsensual, tidak manipulatif, dan non-eksplisit." },
 ];
 
 const ACCENTS = {
-  laut:   { n: "Biru laut",  a: "#38bdf8", b: "#2563eb", ad: "#6bb6ff", al: "#1c6ee0", rgb: "56,189,248" },
-  ungu:   { n: "Ungu",       a: "#a78bfa", b: "#6d28d9", ad: "#b9a2ff", al: "#6d28d9", rgb: "139,92,246" },
-  pink:   { n: "Pink",       a: "#f9a8d4", b: "#db2777", ad: "#f7a1cf", al: "#c01f6a", rgb: "236,72,153" },
-  mint:   { n: "Mint",       a: "#6ee7b7", b: "#059669", ad: "#5eead4", al: "#0b7a55", rgb: "16,185,129" },
-  jingga: { n: "Jingga",     a: "#fdba74", b: "#ea580c", ad: "#fdba74", al: "#c2410c", rgb: "249,115,22" },
+  mono: { n: "Hitam Putih", a: "#ffffff", b: "#b5b5b5", la: "#3a3a3a", lb: "#000000", ad: "#ffffff", al: "#000000", rgb: "255,255,255", rgbl: "0,0,0" },
 };
 const OVERLAYS = { aurora: { n: "Aurora Pro" }, grid: { n: "Grid Studio" }, dots: { n: "Matriks Titik" }, off: { n: "Mati" } };
 const FONTS = {
@@ -124,7 +121,7 @@ const DEFAULT_SETTINGS = {
   video: { provider: "hf", userPicked: false, hfSpace: "https://lightricks-ltx-video-distilled.hf.space", hfApi: "generate", hfToken: "", url: "http://127.0.0.1:8000/generate", token: "" },
   profile: { name: "Pengguna Azura", bio: "Kreator & Developer", avatarId: "", bannerId: "", bannerType: "" },
   skills: [], conns: [],
-  design: { accent: "laut", font: "sistem", size: 16, weight: 500, radius: 1, blur: 20, overlay: "aurora", overlayOp: 35, motion: true },
+  design: { accent: "mono", font: "sistem", size: 16, weight: 500, radius: 1, blur: 20, overlay: "aurora", overlayOp: 35, motion: true },
 };
 function loadSettings() {
   try {
@@ -142,6 +139,12 @@ function loadSettings() {
   } catch { return structuredClone(DEFAULT_SETTINGS); }
 }
 let settings = loadSettings();
+// Migrasi pilihan Companion lama menjadi skill agar tidak lagi tampil sebagai mode utama.
+if (settings.adultCompanion && !settings.skills.some((x) => x.key === "companion18")) {
+  const companionSkill = SKILL_LIBRARY.find((x) => x.key === "companion18");
+  if (companionSkill) settings.skills.push({ id: "companion18-migrated", key: companionSkill.key, emoji: companionSkill.emoji, name: companionSkill.name, prompt: companionSkill.prompt, on: true });
+}
+settings.adultCompanion = settings.skills.some((x) => x.key === "companion18" && x.on !== false) && !!settings.adultAgeConfirmed;
 function saveSettings() { try { localStorage.setItem("azura_settings", JSON.stringify(settings)); } catch {} }
 
 /* ===== Brankas Token Terenkripsi (AES-GCM, kunci non-extractable di IndexedDB) ===== */
@@ -295,13 +298,13 @@ const mqDark = window.matchMedia("(prefers-color-scheme: dark)");
 const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function applyDesign() {
-  const d = settings.design, p = ACCENTS[d.accent] || ACCENTS.laut;
+  const d = settings.design, p = ACCENTS[d.accent] || ACCENTS.mono;
   const dark = root.getAttribute("data-theme") === "dark";
   const st = root.style;
-  st.setProperty("--grad", `linear-gradient(135deg, ${p.a} 0%, ${p.b} 100%)`);
+  st.setProperty("--grad", dark ? `linear-gradient(135deg, ${p.a} 0%, ${p.b} 100%)` : `linear-gradient(135deg, ${p.la} 0%, ${p.lb} 100%)`);
   st.setProperty("--accent", dark ? p.ad : p.al);
-  st.setProperty("--glow", `rgba(${p.rgb}, ${dark ? 0.22 : 0.18})`);
-  st.setProperty("--sh-accent", `rgba(${p.rgb}, .4)`);
+  st.setProperty("--glow", `rgba(${dark ? p.rgb : p.rgbl}, ${dark ? 0.14 : 0.1})`);
+  st.setProperty("--sh-accent", `rgba(${dark ? p.rgb : p.rgbl}, ${dark ? 0.18 : 0.3})`);
   st.setProperty("--blur", `blur(${d.blur}px) saturate(180%)`);
   st.setProperty("--rs", String(d.radius));
   st.setProperty("--font", (FONTS[d.font] || FONTS.sistem).v);
@@ -330,7 +333,8 @@ $("theme-toggle").addEventListener("click", () => {
   const change = () => applyTheme(next);
   if (document.startViewTransition && !reduceMotion() && settings.design.motion) {
     const r = $("theme-toggle").getBoundingClientRect();
-    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const hidden = r.right <= 0 || r.left >= innerWidth || r.width === 0;
+    const x = hidden ? innerWidth / 2 : r.left + r.width / 2, y = hidden ? innerHeight / 2 : r.top + r.height / 2;
     const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
     const t = document.startViewTransition(change);
     t.ready
@@ -339,10 +343,22 @@ $("theme-toggle").addEventListener("click", () => {
         { duration: 650, easing: "cubic-bezier(.22,.8,.24,1)", pseudoElement: "::view-transition-new(root)" }
       ))
       .catch(() => {});
-  } else {
-    root.classList.add("theme-anim");
+  } else if (!reduceMotion() && settings.design.motion) {
+    // WebView tanpa View Transitions: tutup layar dengan warna tema lama, lalu pudarkan.
+    const veil = document.createElement("div");
+    veil.className = "theme-veil";
+    veil.style.background = getComputedStyle(document.body).backgroundColor;
+    document.body.appendChild(veil);
     change();
-    setTimeout(() => root.classList.remove("theme-anim"), 650);
+    veil.animate({ opacity: [1, 0] }, { duration: 520, easing: "ease-out" }).finished.then(() => veil.remove(), () => veil.remove());
+  } else {
+    change();
+  }
+  if (!reduceMotion() && settings.design.motion) {
+    $("theme-toggle").animate(
+      { transform: ["rotate(0deg) scale(1)", "rotate(200deg) scale(.82)", "rotate(360deg) scale(1)"] },
+      { duration: 520, easing: "cubic-bezier(.22,1.25,.36,1)" }
+    );
   }
 });
 
@@ -841,13 +857,11 @@ function renderChips() {
   if (settings.pro) add("mode", icon("i-bolt") + "Pro", () => { settings.pro = false; saveSettings(); renderChips(); });
   if (settings.search && !settings.pro) add("mode", icon("i-globe") + "Web", () => { settings.search = false; saveSettings(); renderChips(); });
   if (settings.curhat) add("mode", icon("i-heart") + "Curhat", () => { settings.curhat = false; saveSettings(); renderChips(); });
-  if (settings.adultCompanion) add("mode", "❤️ Adult Companion 18+", () => { settings.adultCompanion = false; saveSettings(); renderChips(); toast("Adult Companion dimatikan."); });
   box.hidden = box.children.length === 0;
   $("input").placeholder =
     createMode && MODE_INFO[createMode] ? MODE_INFO[createMode].ph :
     settings.curhat ? "Ceritain aja, aku dengerin" : "Ceritain aja, atau tanya apa saja ke Azura";
   updateMenuState();
-  if (window.AzuraIntimateCompanion) window.AzuraIntimateCompanion.syncControls(settings);
 }
 
 /* ===== Menu + ===== */
@@ -880,36 +894,11 @@ $("plus-menu").addEventListener("click", (e) => {
   if (act === "tog-search") { toggle("search"); if (settings.pro) toast("Mode Pro sudah memakai pencarian web."); return; }
   if (act === "tog-pro") { toggle("pro"); if (settings.pro) toast("Mode Pro aktif: lebih teliti & bersumber. Tidak ada AI yang 100% akurat, tetap cek info penting."); return; }
   if (act === "tog-curhat") { toggle("curhat"); return; }
-  if (act === "tog-adult") {
-    if (settings.adultCompanion) {
-      settings.adultCompanion = false; saveSettings(); renderChips();
-      toast("Adult Companion dimatikan."); return;
-    }
-    if (!settings.adultAgeConfirmed) {
-      const consent = window.confirm("Adult Companion ditujukan hanya untuk pengguna berusia 18 tahun ke atas. Dengan memilih OK, kamu menyatakan berusia minimal 18 tahun. Lanjutkan?");
-      if (!consent) return;
-      settings.adultAgeConfirmed = true;
-    }
-    settings.adultCompanion = true; saveSettings(); renderChips();
-    toast("Intimate Companion aktif. Persona dan intensitas bisa kamu atur di menu Companion."); return;
-  }
   closeMenu();
   if (act === "open-skills") openSheet("skills");
   if (act === "open-plugins") openSheet("plugins");
   if (act === "open-design") openSheet("design");
   if (act === "open-studio") openSheet("studio");
-});
-
-// Pengaturan persona Companion disimpan bersama preferensi lokal Azura.
-$("companion-persona")?.addEventListener("change", (e) => {
-  settings.adultPersona = e.target.value;
-  saveSettings();
-  toast("Kepribadian Companion diperbarui.");
-});
-$("companion-passion")?.addEventListener("change", (e) => {
-  settings.adultPassion = e.target.value;
-  saveSettings();
-  toast("Intensitas Companion diperbarui.");
 });
 
 /* ===== Panel (skill, koneksi, plugin, desain) ===== */
@@ -1066,13 +1055,12 @@ function pluginsHTML() {
 function designHTML() {
   const d = settings.design;
   const chips = (obj, cur, act) => Object.entries(obj).map(([k, v]) => `<button type="button" class="opt${cur === k ? " on" : ""}" data-act="${act}" data-v="${k}">${esc(v.n)}</button>`).join("");
-  const swatches = Object.entries(ACCENTS).map(([k, v]) => `<button type="button" class="swatch${d.accent === k ? " on" : ""}" data-act="d-accent" data-v="${k}" style="background:linear-gradient(135deg,${v.a},${v.b})" aria-label="${esc(v.n)}" title="${esc(v.n)}"></button>`).join("");
   const sizes = [[15, "Kecil"], [16, "Normal"], [18, "Besar"]].map(([n, l]) => `<button type="button" class="opt${d.size === n ? " on" : ""}" data-act="d-size" data-v="${n}">${l}</button>`).join("");
   const weights = [[400, "Tipis"], [500, "Agak Tebal"], [600, "Tebal"]].map(([n, l]) => `<button type="button" class="opt${(d.weight || 500) === n ? " on" : ""}" data-act="d-weight" data-v="${n}">${l}</button>`).join("");
   const radii = [[0.5, "Tajam"], [1, "Normal"], [1.35, "Bulat"]].map(([n, l]) => `<button type="button" class="opt${d.radius === n ? " on" : ""}" data-act="d-radius" data-v="${n}">${l}</button>`).join("");
   return `
     <p class="sheet-note">Atur tampilan Azura. Perubahan langsung terlihat dan tersimpan otomatis.</p>
-    <h3>Warna aksen</h3><div class="swatches">${swatches}</div>
+    <h3>Warna</h3><p class="sheet-note">Hitam &amp; putih, otomatis mengikuti tema terang/gelap.</p>
     <h3>Font</h3><div class="opts">${chips(FONTS, d.font, "d-font")}</div>
     <h3>Ketebalan huruf</h3><div class="opts">${weights}</div>
     <h3>Ukuran teks</h3><div class="opts">${sizes}</div>
@@ -1108,12 +1096,18 @@ $("sheet-body").addEventListener("click", async (e) => {
   if (act === "tab") { sheetTab = b.dataset.tab; renderSheet(); return; }
 
   // Skill
-  if (act === "skill-toggle") { const s = settings.skills.find((x) => x.id === id); if (s) s.on = s.on === false; redo(); return; }
-  if (act === "skill-del") { settings.skills = settings.skills.filter((x) => x.id !== id); redo(); return; }
+  if (act === "skill-toggle") { const s = settings.skills.find((x) => x.id === id); if (s) s.on = s.on === false; settings.adultCompanion = settings.skills.some((x) => x.key === "companion18" && x.on !== false) && !!settings.adultAgeConfirmed; redo(); return; }
+  if (act === "skill-del") { settings.skills = settings.skills.filter((x) => x.id !== id); settings.adultCompanion = settings.skills.some((x) => x.key === "companion18" && x.on !== false) && !!settings.adultAgeConfirmed; redo(); return; }
   if (act === "skill-install") {
     const lib = SKILL_LIBRARY.find((x) => x.key === b.dataset.key);
+    if (lib?.key === "companion18" && !settings.adultAgeConfirmed) {
+      const consent = window.confirm("Skill ini ditujukan hanya untuk pengguna berusia 18 tahun ke atas. Dengan memilih OK, kamu menyatakan berusia minimal 18 tahun. Lanjutkan?");
+      if (!consent) return;
+      settings.adultAgeConfirmed = true;
+    }
     if (lib && !settings.skills.some((x) => x.key === lib.key)) settings.skills.push({ id: uid(), key: lib.key, emoji: lib.emoji, name: lib.name, prompt: lib.prompt, on: true });
-    redo(); toast(`Skill "${lib.name}" terpasang`); return;
+    if (lib?.key === "companion18") settings.adultCompanion = true;
+    redo(); if (lib) toast(`Skill "${lib.name}" terpasang`); return;
   }
   if (act === "skill-add") {
     const name = val("s-name"), prompt = val("s-prompt");
@@ -1230,7 +1224,8 @@ function buildSystem() {
   s += MOOD_RULE;
 
   // Modul terpisah menjaga persona Companion terisolasi dari fitur chat standar.
-  if (settings.adultCompanion && settings.adultAgeConfirmed && window.AzuraIntimateCompanion) {
+  const companionSkillOn = settings.skills.some((k) => k.key === "companion18" && k.on !== false);
+  if (companionSkillOn && settings.adultAgeConfirmed && window.AzuraIntimateCompanion) {
     s += window.AzuraIntimateCompanion.buildPrompt(settings);
   }
 
@@ -1879,13 +1874,14 @@ $("new-chat-side").addEventListener("click", startNewChat);
   const skip = () => {
     if (el.classList.contains("leaving")) return;
     el.classList.add("leaving");
-    setTimeout(() => { el.hidden = true; }, 650);
+    setTimeout(() => { el.hidden = true; }, 750);
   };
   const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!settings.design.motion || reduced) { el.hidden = true; return; }
-  const timer = setTimeout(skip, 1750);
-  $("intro-skip").addEventListener("click", () => { clearTimeout(timer); skip(); });
-  el.addEventListener("click", (e) => { if (e.target === el) { clearTimeout(timer); skip(); } });
+  const timer = setTimeout(skip, 3700);
+  const now = () => { clearTimeout(timer); skip(); };
+  el.addEventListener("click", now);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Enter") now(); }, { once: true });
 })();
 
 /* ===== Halaman Profil & Banner Custom (Foto & Video) ===== */
