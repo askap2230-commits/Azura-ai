@@ -1,4 +1,4 @@
-/* Mode suara Azura v1.3.0 — Diperbaiki tuntas untuk Android WebView & Desktop:
+/* Mode suara Azura v1.4.2 — Diperbaiki tuntas untuk Android WebView & Desktop:
    1. Perbaikan bug speechSynthesis:
       - Pre-load daftar suara via onvoiceschanged + unlock otomatis saat tombol diketuk.
       - Jeda 60ms setelah cancel() agar suara tidak hilang diam-diam di Chrome/WebView.
@@ -25,8 +25,15 @@
     ["gemini", "Gemini TTS"],
   ];
   const TONE = {
-    tawa: "ceria sambil tertawa kecil", senang: "riang", semangat: "penuh semangat", peduli: "lembut dan hangat",
-    sedih: "pelan dan penuh empati", kaget: "terkejut", mikir: "tenang dan berpikir", bangga: "bangga dan hangat", santai: "santai dan akrab",
+    tawa: "ceria, ringan, dan sedikit tertawa secara natural",
+    senang: "hangat dan antusias dengan senyum dalam suara",
+    semangat: "energik tetapi tetap jelas, tidak berteriak",
+    peduli: "lembut, pelan, dan penuh empati",
+    sedih: "tenang, pelan, dan tidak dibuat-buat",
+    kaget: "terkejut singkat dengan intonasi alami",
+    mikir: "kalem dengan jeda kecil seperti sedang mempertimbangkan",
+    bangga: "hangat dan percaya diri",
+    santai: "akrab seperti teman ngobrol sehari-hari",
   };
   const VOICE_RULE =
     "\n\nMODE SUARA: pengguna berbicara lewat suara dan jawabanmu akan DIUCAPKAN. Jawab ringkas (1-3 kalimat) dan natural " +
@@ -591,7 +598,8 @@
   function pickIndonesianVoice() {
     const voices = refreshVoices();
     return (
-      voices.find((v) => /id[-_]ID/i.test(v.lang) && /google|gadis|damayanti|natural|female|perempuan/i.test(v.name)) ||
+      voices.find((v) => /id[-_]ID/i.test(v.lang) && /natural|google|gadis|damayanti|female|perempuan/i.test(v.name)) ||
+      voices.find((v) => /id[-_]ID/i.test(v.lang) && !/compact|eSpeak/i.test(v.name)) ||
       voices.find((v) => /id[-_]ID/i.test(v.lang)) ||
       voices.find((v) => /^id/i.test(v.lang)) ||
       voices.find((v) => /ms[-_]MY/i.test(v.lang)) ||
@@ -624,7 +632,8 @@
         const basePitch = VOICE_PITCH[settings.voice || "Kore"] || 1.04;
         const moodPitch = mood === "semangat" || mood === "tawa" ? 0.08 : mood === "sedih" ? -0.06 : 0;
         u.pitch = Math.max(0.75, Math.min(1.35, basePitch + moodPitch));
-        u.rate = mood === "semangat" ? 1.04 : mood === "sedih" ? 0.92 : 0.98;
+        // Tempo percakapan Indonesia: sedikit lebih lambat agar artikulasi tidak terdengar terburu-buru.
+        u.rate = mood === "semangat" ? 1.02 : mood === "sedih" || mood === "peduli" ? 0.91 : 0.96;
         u.volume = 1;
         u.onend = finish;
         u.onerror = finish;

@@ -131,6 +131,6 @@ jobs:
           else
             gh release create "$TAG" Azura-AI.apk Azura-AI-Android.zip \
               --title "Azura AI v$VERSION" \
-              --notes "Azura AI v$VERSION (Mono Liquid Glass). Unduh Azura-AI.apk atau Azura-AI-Android.zip di bagian Assets." \
+              --notes "Azura AI v$VERSION (Oceanlight 3D). Unduh Azura-AI.apk atau Azura-AI-Android.zip di bagian Assets." \
               --latest
           fi

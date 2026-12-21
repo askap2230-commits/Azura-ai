@@ -1,4 +1,4 @@
-/* ===== Azura 3D v1.3.0 — True 3D Anime VTuber Character =====
+/* ===== Azura 3D v1.4.2 — True 3D Anime VTuber Character =====
    - Wajah anime tirus halus dengan mata bertekstur CanvasTexture resolusi tinggi
      (iris gradasi, pupil tajam, dual highlight berkilau, bulu mata melengkung).
    - Rambut anime berlapis dengan helaian poni/samping meruncing (bukan bola polos!).
@@ -11,7 +11,7 @@
 
   const DEFAULT_STYLE = {
     name: "Azura VTuber Anime",
-    skin: "#fde3d2",
+    skin: "#f6dfd2",
     hairColor: "#3b2c5a",
     hairShade: "#24193b",
     hairStyle: "long_waves",
@@ -19,8 +19,8 @@
     outfitStyle: "blazer",
     outfitColor: "#1e3a8a",
     accentColor: "#f472b6",
-    pantsColor: "#1e293b",
-    shoeColor: "#f8fafc",
+    pantsColor: "#102633",
+    shoeColor: "#edf7f5",
     accessory: "headset",
     bgTheme: "sakura",
     heightScale: 1.0,

@@ -1,4 +1,4 @@
-# Azura AI v1.3.0
+# Azura AI v1.4.2
 
 Asisten AI desktop & Android berbasis **Tauri v2** + **Gemini API**.
 
@@ -55,7 +55,7 @@ Hasil: `src-tauri/target/release/bundle/`
 2. Repo → **Settings → Actions → General → Workflow permissions** → *Read and write*
 3. Jalankan lewat tab **Actions → Build Azura AI → Run workflow**, atau:
    ```bash
-   git tag v1.3.0 && git push origin v1.3.0
+   git tag v1.4.2 && git push origin v1.4.2
    ```
 
 ## Catatan
@@ -84,7 +84,7 @@ Paket ini menyertakan workflow khusus Android di `.github/workflows/build-androi
 **Penting:** build ini membutuhkan GitHub Actions karena lingkungan lokal harus memiliki Rust, Android SDK, dan NDK. APK ditandatangani dengan kunci sementara untuk build tersebut; versi berikutnya mungkin perlu menghapus aplikasi lama sebelum memasang APK baru. API key Gemini dikompilasi ke aplikasi sesuai arsitektur proyek saat ini, jadi jangan membagikan APK secara publik atau ke orang yang tidak dipercaya.
 
 
-## Companion Skill (v1.3.0)
+## Companion Skill (v1.4.2)
 
 The optional virtual companion is available quietly in **Tambah fitur → Skill & AI lain → Skill → Pustaka** as **Teman Virtual**. It is not shown as a prominent chat mode or in the main settings menu. Install or disable it from the Skills panel. The isolated persona module at `src/intimate-companion.js` contributes instructions to Gemini `system_instruction` only while the skill is enabled and the user has confirmed they are at least 18.
 
@@ -106,3 +106,22 @@ The optional virtual companion is available quietly in **Tambah fitur → Skill 
 - Mulutnya mengikuti level suara, mengedip, mengikuti kursor/sentuhan, dan ekspresinya berubah sesuai mood (senang, sedih, kaget, mikir, dll.).
 - Kalau WebGL tidak tersedia, aplikasi otomatis kembali menampilkan logo di bulatan suara.
 - Bar atas kini overlay: tanpa kotak, hanya bingkai blur yang memudar.
+
+
+## Azura AI v1.4.0 — Signature Redesign
+
+- Identitas visual diperbarui ke palet Starlight Violet, Indigo, dan Aurora Cyan.
+- Mode suara mendapat tampilan panggung karakter yang lebih khas Azura, bukan lagi orb generik.
+- Pilihan suara diberi nama dan deskripsi yang lebih mudah dipahami; ID suara provider tetap kompatibel.
+- Penyempurnaan prioritas pemilihan TTS Bahasa Indonesia dan tempo bicara browser agar lebih nyaman didengar.
+- Default avatar diarahkan ke kombinasi warna rambut ungu, mata cyan, outfit indigo, dan aksen aurora.
+
+Catatan: kualitas suara browser tetap bergantung pada voice pack yang tersedia di perangkat. Untuk suara neural, gunakan opsi Gemini TTS dan pastikan API key serta akses model tersedia.
+
+
+## Azura AI v1.4.1 — Oceanlight 3D
+
+- Palet ungu dihapus dari lapisan redesign: identitas baru memakai deep navy, ocean teal, cyan lembut, dan pearl.
+- Default karakter 3D memakai rambut navy-teal, mata teal bercahaya, outfit navy, serta aksen cyan.
+- Karakter tetap berupa model 3D real-time berbasis Three.js (bukan gambar 2D atau avatar statis). Model mendukung rotasi dan animasi ekspresi.
+- Tampilan voice diselaraskan dengan identitas Oceanlight Azura.

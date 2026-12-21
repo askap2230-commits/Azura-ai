@@ -53,7 +53,7 @@ jobs:
         with:
           tagName: app-v__VERSION__
           releaseName: 'Azura AI v__VERSION__'
-          releaseBody: 'Azura AI v__VERSION__ (Mono Liquid Glass). Unduh installer desktop atau Azura-AI.apk (versi ramping) untuk Android di bagian Assets.'
+          releaseBody: 'Azura AI v__VERSION__ (Oceanlight 3D). Unduh installer desktop atau Azura-AI.apk (versi ramping) untuk Android di bagian Assets.'
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
