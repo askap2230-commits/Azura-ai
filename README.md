@@ -1,4 +1,4 @@
-# Azura AI v1.0.0
+# Azura AI v1.0.1
 
 Asisten AI desktop & Android berbasis **Tauri v2** + **Gemini API**.
 
@@ -55,7 +55,7 @@ Hasil: `src-tauri/target/release/bundle/`
 2. Repo → **Settings → Actions → General → Workflow permissions** → *Read and write*
 3. Jalankan lewat tab **Actions → Build Azura AI → Run workflow**, atau:
    ```bash
-   git tag v1.0.0 && git push origin v1.0.0
+   git tag v1.0.1 && git push origin v1.0.1
    ```
 
 ## Catatan
@@ -84,7 +84,7 @@ Paket ini menyertakan workflow khusus Android di `.github/workflows/build-androi
 **Penting:** build ini membutuhkan GitHub Actions karena lingkungan lokal harus memiliki Rust, Android SDK, dan NDK. APK ditandatangani dengan kunci sementara untuk build tersebut; versi berikutnya mungkin perlu menghapus aplikasi lama sebelum memasang APK baru. API key Gemini dikompilasi ke aplikasi sesuai arsitektur proyek saat ini, jadi jangan membagikan APK secara publik atau ke orang yang tidak dipercaya.
 
 
-## Companion Skill (v1.0.0)
+## Companion Skill (v1.0.1)
 
 The optional virtual companion is available quietly in **Tambah fitur → Skill & AI lain → Skill → Pustaka** as **Teman Virtual**. It is not shown as a prominent chat mode or in the main settings menu. Install or disable it from the Skills panel. The isolated persona module at `src/intimate-companion.js` contributes instructions to Gemini `system_instruction` only while the skill is enabled and the user has confirmed they are at least 18.
 
@@ -99,3 +99,10 @@ The optional virtual companion is available quietly in **Tambah fitur → Skill 
 - Pergantian tema beranimasi (lingkaran melebar dari tombol tema).
 - Tombol profil dan tema ada di bawah sidebar.
 - Setelah mengganti `app-icon.png`, jalankan `npx tauri icon app-icon.png` agar ikon aplikasi ikut berubah (CI sudah melakukannya).
+
+## Karakter 3D (mode suara)
+- Karakter VTuber chibi hitam-putih dibuat dari bentuk dasar three.js (`src/avatar.js`), tanpa file model, jadi jalan offline.
+- three.js r149 (MIT) ada di `src/vendor/` karena CSP aplikasi hanya mengizinkan skrip lokal.
+- Mulutnya mengikuti level suara, mengedip, mengikuti kursor/sentuhan, dan ekspresinya berubah sesuai mood (senang, sedih, kaget, mikir, dll.).
+- Kalau WebGL tidak tersedia, aplikasi otomatis kembali menampilkan logo di bulatan suara.
+- Bar atas kini overlay: tanpa kotak, hanya bingkai blur yang memudar.

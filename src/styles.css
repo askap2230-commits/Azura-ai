@@ -668,7 +668,7 @@ button:disabled { cursor: default; }
 .companion-controls > small { opacity: .7; font-size: 11px; line-height: 1.4; }
 
 
-/* ===== v1.0.0: Liquid Glass Hitam-Putih ===== */
+/* ===== v1.0.1: Liquid Glass Hitam-Putih ===== */
 /* Logo monokrom: file logo.png sudah abu-putih; di tema terang dibalik jadi hitam */
 [data-theme="light"] img[src$="logo.png"] { filter: invert(1); }
 [data-theme="light"] .brand-logo { filter: invert(1) drop-shadow(0 2px 6px rgba(255, 255, 255, .5)); }
@@ -737,3 +737,26 @@ button:disabled { cursor: default; }
 
 /* Animasi pergantian tema */
 .theme-veil { position: fixed; inset: 0; z-index: 99999; pointer-events: none; }
+
+/* ===== Karakter 3D di mode suara ===== */
+.voice-orb { width: clamp(220px, 44vmin, 320px); height: clamp(220px, 44vmin, 320px); }
+.voice-avatar { display: none; position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; pointer-events: none; }
+.voice-orb.has3d .voice-avatar { display: block; }
+.voice-orb.has3d img { display: none; }
+.voice-orb.has3d { background: radial-gradient(circle at 50% 28%, rgba(255, 255, 255, .22), transparent 68%), var(--glass-2); }
+
+/* ===== Bar atas: overlay, hanya bingkai blur ===== */
+html[data-theme] .topbar {
+  background: transparent; border: 0; box-shadow: none; border-radius: 0;
+  -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none;
+}
+html[data-theme] .topbar::after { display: none; }
+.topbar > * { pointer-events: auto; }
+.topbar::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  left: -12px; right: -12px; top: calc(-10px - var(--safe-top)); height: calc(104px + var(--safe-top));
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 70%, transparent), transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 42%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 42%, transparent 100%);
+}

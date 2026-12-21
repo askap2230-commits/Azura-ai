@@ -79,8 +79,9 @@
     o.className = "voice show st-" + s;
     el("voice-status").textContent = LABEL[s] || "";
     el("voice-orb").setAttribute("aria-label", LABEL[s] || "Mode suara");
+    if (window.AzuraAvatar) AzuraAvatar.setState(s);
   }
-  function syncMood(k) { setMood(k); el("voice-mood").innerHTML = el("mood-chip").innerHTML; }
+  function syncMood(k) { setMood(k); el("voice-mood").innerHTML = el("mood-chip").innerHTML; if (window.AzuraAvatar) AzuraAvatar.setMood(k); }
   function renderPicks() {
     const cur = settings.voice || "Kore";
     el("voice-picks").innerHTML = VOICE_GROUPS.map(({ g, v }) => `<div class="vp-group"><span class="vp-label">${g}</span>${
@@ -112,6 +113,7 @@
     }
     V.lvl += (target - V.lvl) * 0.25;
     el("voice-orb").style.setProperty("--lvl", V.lvl.toFixed(3));
+    if (window.AzuraAvatar) AzuraAvatar.setLevel(V.lvl);
     V.raf = requestAnimationFrame(loop);
   }
 
@@ -301,6 +303,7 @@
     V.outAn = V.ctx.createAnalyser(); V.outAn.fftSize = 512; V.outAn.connect(V.ctx.destination);
     V.on = true; V.token++; V.muted = false; V.cal = { t0: performance.now(), sum: 0, n: 0 }; V.floor = 0.01;
     el("voice-mute").classList.remove("on"); el("voice").hidden = false;
+    if (window.AzuraAvatar) AzuraAvatar.start();
     el("voice-heard").textContent = ""; el("voice-said").textContent = "";
     renderPicks(); syncMood(moodNow);
     closeMenu(); closeSidebar();
@@ -317,6 +320,7 @@
     if (V.stream) V.stream.getTracks().forEach((t) => t.stop());
     if (V.ctx) V.ctx.close().catch(() => {});
     V.stream = V.ctx = V.src = V.proc = V.outAn = null;
+    if (window.AzuraAvatar) AzuraAvatar.stop();
     el("voice").hidden = true; el("voice").className = "voice";
     scrollToBottom();
   }
