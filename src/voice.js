@@ -1,12 +1,14 @@
-/* Mode suara Azura v1.2.0:
-   - Mode Gratis (Perangkat) 100% BEBAS kuota/token Gemini:
-     1. Speech-to-Text memakai Web Speech API (SpeechRecognition id-ID) langsung di perangkat.
-     2. Jika kuota Gemini habis (atau dalam mode Gratis tanpa API), otomatis menggunakan
-        Smart Local Mode (waktu/tanggal, hitung cepat, sapaan, empati curhat, trivia, &
-        perintah suara ganti pakaian/acak karakter 3D) lalu diucapkan lewat speechSynthesis.
-     3. Tidak lagi memunculkan notif "Kuota Gemini habis" saat sudah dalam mode Gratis.
-   - Mode Otomatis: coba Gemini jika kuota tersedia; saat limit/429 langsung pindah halus
-     ke mode Gratis tanpa mengganggu percakapan. */
+/* Mode suara Azura v1.3.0 — Diperbaiki tuntas untuk Android WebView & Desktop:
+   1. Perbaikan bug speechSynthesis:
+      - Pre-load daftar suara via onvoiceschanged + unlock otomatis saat tombol diketuk.
+      - Jeda 60ms setelah cancel() agar suara tidak hilang diam-diam di Chrome/WebView.
+      - Pemecahan kalimat pendek (<= 130 karakter) + resume() berkala agar tidak macet.
+      - Watchdog timeout supaya state tidak pernah nyangkut di "speaking".
+   2. Perbaikan bug SpeechRecognition (anti echo & anti loop):
+      - Mikrofon/SpeechRecognition dimatikan total saat Azura berbicara + jeda 320ms sesudahnya.
+      - Error backoff supaya tidak spam restart jika izin/jaringan bermasalah.
+   3. Tombol "Tes Suara" & "Bicara" (Tap-to-Talk) + kotak ketik cepat 100% gratis.
+   4. Tidak pernah memunculkan notif "kuota gemini habis" di Mode Gratis (Perangkat). */
 (() => {
   const TTS_MODELS = ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"];
   const VOICE_GROUPS = [
@@ -27,13 +29,14 @@
     sedih: "pelan dan penuh empati", kaget: "terkejut", mikir: "tenang dan berpikir", bangga: "bangga dan hangat", santai: "santai dan akrab",
   };
   const VOICE_RULE =
-    "\n\nMODE SUARA: pengguna berbicara lewat suara dan jawabanmu akan DIUCAPKAN. Jawab ringkas (1-4 kalimat) dan natural " +
+    "\n\nMODE SUARA: pengguna berbicara lewat suara dan jawabanmu akan DIUCAPKAN. Jawab ringkas (1-3 kalimat) dan natural " +
     "seperti berbicara, tanpa markdown, daftar, tabel, kode, URL, atau emoji. Tag mood tetap di akhir.";
   const VOICE_AUDIO_RULE =
-    "\n\nMODE SUARA: format wajib baris pertama [[heard: transkrip persis ucapan pengguna]], lalu jawabanmu 1-4 kalimat " +
+    "\n\nMODE SUARA: format wajib baris pertama [[heard: transkrip persis ucapan pengguna]], lalu jawabanmu 1-3 kalimat " +
     "natural tanpa markdown atau emoji. Jika audio hening, isi heard kosong dan minta ulang dengan ramah. Tag mood di akhir.";
 
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  const SS = window.speechSynthesis || null;
 
   const V = {
     on: false, state: "idle", token: 0, speakId: 0, muted: false,
@@ -45,8 +48,37 @@
     localPulse: 0,
     rec: null,
     recActive: false,
+    recFailCount: 0,
+    recTimer: 0,
     notifiedFallback: false,
+    voicesReady: false,
+    unlocked: false,
+    keepAliveTimer: 0,
   };
+
+  /* ---------- Pre-load suara perangkat ---------- */
+  function refreshVoices() {
+    if (!SS) return [];
+    const list = SS.getVoices() || [];
+    if (list.length) V.voicesReady = true;
+    return list;
+  }
+  if (SS) {
+    refreshVoices();
+    if ("onvoiceschanged" in SS) {
+      SS.addEventListener("voiceschanged", () => refreshVoices());
+    }
+  }
+  function unlockSpeech() {
+    if (V.unlocked || !SS) return;
+    V.unlocked = true;
+    try {
+      const u = new SpeechSynthesisUtterance("");
+      u.volume = 0;
+      u.lang = "id-ID";
+      SS.speak(u);
+    } catch {}
+  }
 
   /* ---------- fungsi murni ---------- */
   function toSpeech(t) {
@@ -55,12 +87,21 @@
       .replace(/https?:\/\/\S+/g, "").replace(/[*_#>~|]/g, "").replace(/^\s*[-•]\s+/gm, "")
       .replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, "").replace(/\s+/g, " ").trim();
   }
-  function splitSentences(t, max = 240) {
-    const parts = t.match(/[^.!?…\n]+[.!?…]*\s*/g) || [t];
+  function splitSentences(t, max = 130) {
+    const clean = String(t || "").replace(/\s+/g, " ").trim();
+    if (!clean) return [];
+    const rawParts = clean.match(/[^.!?…;,\n]+[.!?…;,]*/g) || [clean];
     const out = [];
     let cur = "";
-    for (const p of parts) {
-      if ((cur + p).length > max && cur) { out.push(cur.trim()); cur = p; } else cur += p;
+    for (const p of rawParts) {
+      const s = p.trim();
+      if (!s) continue;
+      if ((cur + " " + s).trim().length > max && cur) {
+        out.push(cur.trim());
+        cur = s;
+      } else {
+        cur = (cur + " " + s).trim();
+      }
     }
     if (cur.trim()) out.push(cur.trim());
     return out;
@@ -87,14 +128,14 @@
 
   /* ---------- Asisten Lokal (100% Gratis Offline saat kuota AI habis) ---------- */
   const TRIVIA = [
-    "Gurita punya tiga jantung dan darah berwarna biru karena mengandung tembaga, bukan zat besi.",
-    "Satu hari di planet Venus lebih lama daripada satu tahunnya karena rotasinya sangat lambat.",
-    "Madu alami tidak pernah basi; arkeolog pernah menemukan madu berusia ribuan tahun yang masih aman.",
-    "Otak manusia hanya sekitar dua persen dari berat tubuh, tapi memakai hampir dua puluh persen energi.",
+    "Gurita punya tiga jantung dan darah berwarna biru karena mengandung tembaga.",
+    "Satu hari di Venus lebih lama daripada satu tahunnya karena rotasinya sangat lambat.",
+    "Madu alami tidak pernah basi karena kadar airnya rendah dan sifatnya asam.",
+    "Otak manusia hanya sekitar dua persen berat tubuh, tapi memakai hampir dua puluh persen energi.",
     "Pisang secara botani termasuk buah beri, sedangkan stroberi justru bukan.",
   ];
   const JOKES = [
-    "Kenapa programmer suka kopi? Karena kalau nggak ngopi, nanti error terus hidupnya.",
+    "Kenapa programmer suka kopi? Karena kalau nggak ngopi, hidupnya error terus.",
     "Apa bedanya kamu sama WiFi? Kalau WiFi nyambung ke HP, kalau kamu nyambung ke hati. Hehe.",
     "Kenapa ikan nggak pernah lupa? Soalnya mereka hidup di dalam memori laut.",
   ];
@@ -103,14 +144,13 @@
     const q = String(rawText || "").trim();
     const l = q.toLowerCase();
 
-    // Perintah langsung untuk Karakter 3D / Studio
     if (/acak.*(karakter|baju|outfit|pakaian|gaya)|(ganti|ubah).*(acak|random)/i.test(l)) {
       if (window.AzuraLibrary && window.AzuraLibrary.randomize) window.AzuraLibrary.randomize();
-      return { text: "Oke, tampilan dan pakaianku sudah aku acak dengan gaya baru! Gimana menurut kamu, keren nggak?", mood: "semangat" };
+      return { text: "Siap! Tampilan dan pakaian anime-ku sudah aku acak dengan gaya baru. Keren nggak?", mood: "semangat" };
     }
-    if (/buka.*(studio|library|karakter|lemari)/i.test(l)) {
+    if (/buka.*(studio|library|karakter|lemari|avatar)/i.test(l)) {
       if (window.AzuraLibrary && window.AzuraLibrary.open) window.AzuraLibrary.open();
-      return { text: "Studio Karakter sudah aku buka. Kamu bebas putar tiga ratus enam puluh derajat dan pilih lebih dari seribu pakaian di sana.", mood: "senang" };
+      return { text: "Avatar Editor sudah aku buka. Kamu bisa putar tiga ratus enam puluh derajat dan pilih lebih dari seribu pakaian.", mood: "senang" };
     }
     const outfitMap = [
       ["blazer", "blazer", "Blazer Kantor"],
@@ -129,23 +169,18 @@
     for (const [pat, id, label] of outfitMap) {
       if (new RegExp(`(pakai|ganti|coba).*\\b(${pat})\\b`, "i").test(l)) {
         if (window.AzuraAvatar) window.AzuraAvatar.applyStyle({ outfitStyle: id });
-        return { text: `Siap, aku langsung ganti ke ${label}. Cocok nggak buat ngobrol sekarang?`, mood: "bangga" };
+        return { text: `Oke, aku langsung ganti ke ${label}. Cocok banget kan?`, mood: "bangga" };
       }
     }
 
-    // Waktu & Tanggal
     if (/(jam berapa|pukul berapa|waktu sekarang)/i.test(l)) {
-      const now = new Date();
-      const jam = now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+      const jam = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
       return { text: `Sekarang pukul ${jam} waktu perangkatmu.`, mood: "santai" };
     }
     if (/(hari apa|tanggal berapa|tgl berapa)/i.test(l)) {
-      const now = new Date();
-      const tgl = now.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      const tgl = new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
       return { text: `Hari ini ${tgl}.`, mood: "santai" };
     }
-
-    // Kalkulator sederhana yang aman
     const mathMatch = l.match(/(?:hitung|berapa)\s+([0-9+\-*/().,\sx×÷]+)/i) || l.match(/^\s*([0-9]+\s*[+\-*/×÷]\s*[0-9+\-*/().,\s×÷]+)\s*\??$/);
     if (mathMatch) {
       try {
@@ -158,13 +193,11 @@
         }
       } catch {}
     }
-
-    // Sapaan, curhat, candaan, fakta
     if (/^(hai|halo|hi|hello|pagi|siang|sore|malam|assalamualaikum|oy|hei)\b/i.test(l)) {
-      return { text: "Hai! Aku aktif di mode suara gratis perangkat. Kamu bisa ngobrol, tanya jam, hitung cepat, minta fakta unik, atau bilang acak karakter buat ganti pakaianku.", mood: "senang" };
+      return { text: "Hai! Suara gratisku sudah aktif. Kamu bisa ngobrol, tanya jam, hitung cepat, minta fakta unik, atau bilang acak karakter.", mood: "senang" };
     }
     if (/(cape|capek|lelah|sedih|galau|stres|bingung|pusing|sendiri)/i.test(l)) {
-      return { text: "Kedengarannya hari kamu cukup berat ya. Tarik napas pelan dulu, nggak apa-apa kok istirahat sebentar. Aku siap dengerin cerita kamu.", mood: "peduli" };
+      return { text: "Kedengarannya harimu cukup berat ya. Tarik napas pelan dulu, istirahat sebentar. Aku di sini dengerin kamu.", mood: "peduli" };
     }
     if (/(fakta|trivia|wawasan|info unik)/i.test(l)) {
       return { text: TRIVIA[Math.floor(Math.random() * TRIVIA.length)], mood: "semangat" };
@@ -173,14 +206,13 @@
       return { text: JOKES[Math.floor(Math.random() * JOKES.length)], mood: "tawa" };
     }
     if (/(siapa kamu|namamu siapa|kamu siapa)/i.test(l)) {
-      return { text: "Aku Azura, asisten digital tiga dimensi kamu. Sekarang aku berjalan di mode suara gratis langsung dari perangkatmu.", mood: "senang" };
+      return { text: "Aku Azura, VTuber anime tiga dimensi kamu. Sekarang aku berjalan di mode suara gratis langsung dari perangkatmu.", mood: "senang" };
     }
     if (/(terima kasih|makasih|thanks|tq)/i.test(l)) {
       return { text: "Sama-sama! Senang bisa bantu kapan pun kamu butuh.", mood: "senang" };
     }
-
     return {
-      text: `Aku mendengar kamu bilang: ${q}. Saat ini kuota AI utama sedang penuh, jadi aku tetap merespons cepat di mode suara gratis perangkat. Kamu bisa coba bilang acak karakter, ganti ke hoodie, buka studio karakter, tanya jam, hitung cepat, atau minta fakta unik.`,
+      text: `Aku dengar kamu bilang: ${q}. Di mode gratis perangkat ini, kamu bisa coba bilang acak karakter, pakai hoodie, buka studio karakter, tanya jam, atau minta fakta unik.`,
       mood: "santai",
     };
   }
@@ -190,16 +222,14 @@
   /* ---------- UI ---------- */
   const el = (id) => document.getElementById(id);
   const LABEL = {
-    listening: "Mendengarkan… bicara langsung atau ketik di bawah",
+    listening: SR ? "Mendengarkan… bicara atau ketuk Bicara / ketik di bawah" : "Mode suara aktif — ketik pesan di bawah untuk mendengar Azura",
     hearing: "Dengerin kamu…",
     thinking: "Lagi mikir…",
-    speaking: "Azura ngomong… ketuk untuk menyela",
+    speaking: "Azura ngomong… ketuk karakter untuk menyela",
     muted: "Mikrofon dibisukan",
     idle: "",
   };
-  function getEngine() {
-    return settings.voiceEngine || "auto";
-  }
+  function getEngine() { return settings.voiceEngine || "auto"; }
   function isFreeActive() {
     const e = getEngine();
     return e === "browser" || (e === "auto" && (V.geminiTtsBlocked || V.geminiChatBlocked));
@@ -222,9 +252,7 @@
   function renderPicks() {
     const cur = settings.voice || "Kore";
     const eng = getEngine();
-    const badge = isFreeActive()
-      ? `<span class="vp-badge">Mode Gratis Aktif (Bebas Kuota)</span>`
-      : "";
+    const badge = isFreeActive() ? `<span class="vp-badge">Mode Gratis Aktif</span>` : "";
     const engHtml = `<div class="vp-group vp-engines"><span class="vp-label">Mesin Suara</span>${
       ENGINES.map(([k, lbl]) => `<button type="button" class="opt${k === eng ? " on" : ""}" data-eng="${k}">${lbl}</button>`).join("")
     }${badge}</div>`;
@@ -234,6 +262,7 @@
   }
 
   el("voice-picks").addEventListener("click", (e) => {
+    unlockSpeech();
     const eb = e.target.closest("[data-eng]");
     if (eb) {
       settings.voiceEngine = eb.dataset.eng;
@@ -245,7 +274,6 @@
       saveSettings();
       renderPicks();
       toast("Mesin suara: " + eb.textContent);
-      // Segarkan mode dengar agar langsung pakai SpeechRecognition / WAV sesuai pilihan
       if (V.on && (V.state === "listening" || V.state === "hearing")) {
         stopRec();
         startListening();
@@ -259,10 +287,10 @@
   });
 
   async function previewVoice() {
-    if (!V.on || V.state === "thinking") return;
+    if (!V.on) return;
     const tk = V.token;
     stopSpeaking(); stopRec(); V.chunks = []; V.pre = []; V.speech = false;
-    await speakOut("Hai, aku Azura. Gini ya suaraku, cocok nggak buat ngobrol?", "senang", tk);
+    await speakOut("Hai, aku Azura! Gini ya suaraku sekarang, jelas dan lancar kan?", "senang", tk);
     if (tk === V.token && V.on && V.state === "speaking") startListening();
   }
 
@@ -272,7 +300,9 @@
       target = V.recActive ? (0.14 + 0.14 * Math.abs(Math.sin(performance.now() * 0.008))) : Math.min(1, V.level * 9);
     } else if (V.state === "speaking") {
       if (V.localPulse > 0) {
-        target = 0.28 + 0.48 * Math.abs(Math.sin(performance.now() * 0.015));
+        // Gerakan mulut anime lebih hidup mengikuti ritme suku kata
+        const t = performance.now() * 0.001;
+        target = 0.22 + 0.58 * Math.abs(Math.sin(t * 10.5)) * (0.65 + 0.35 * Math.sin(t * 3.7));
       } else if (V.outAn) {
         const d = new Uint8Array(V.outAn.fftSize);
         V.outAn.getByteTimeDomainData(d);
@@ -281,22 +311,34 @@
         target = Math.min(1, Math.sqrt(s / d.length) * 5);
       }
     }
-    V.lvl += (target - V.lvl) * 0.25;
+    V.lvl += (target - V.lvl) * 0.28;
     if (el("voice-orb")) el("voice-orb").style.setProperty("--lvl", V.lvl.toFixed(3));
     if (window.AzuraAvatar) AzuraAvatar.setLevel(V.lvl);
     V.raf = requestAnimationFrame(loop);
   }
 
-  /* ---------- Web Speech Recognition (Gratis tanpa token Gemini!) ---------- */
+  /* ---------- Web Speech Recognition (Anti-Echo & Anti-Loop) ---------- */
   function stopRec() {
+    clearTimeout(V.recTimer);
     V.recActive = false;
     if (V.rec) {
-      try { V.rec.onresult = V.rec.onerror = V.rec.onend = null; V.rec.stop(); } catch {}
+      try {
+        V.rec.onresult = V.rec.onerror = V.rec.onend = null;
+        V.rec.abort();
+      } catch {}
       V.rec = null;
     }
   }
+  function scheduleRecRestart(ms) {
+    clearTimeout(V.recTimer);
+    if (!V.on || V.muted || !isFreeActive() || !SR) return;
+    if (V.recFailCount >= 4) return; // cegah loop tak berujung di WebView yg memblokir SR
+    V.recTimer = setTimeout(() => {
+      if (V.on && !V.muted && V.state === "listening" && isFreeActive()) startRec();
+    }, ms);
+  }
   function startRec() {
-    if (!SR || !V.on || V.muted) return false;
+    if (!SR || !V.on || V.muted || V.state === "speaking" || V.state === "thinking") return false;
     stopRec();
     try {
       const r = new SR();
@@ -306,7 +348,8 @@
       r.maxAlternatives = 1;
       let finalTxt = "";
       r.onresult = (ev) => {
-        if (!V.on || V.muted) return;
+        if (!V.on || V.muted || V.state === "speaking") return;
+        V.recFailCount = 0;
         let interim = "";
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
           const tx = ev.results[i][0].transcript || "";
@@ -316,16 +359,23 @@
         el("voice-heard").textContent = "Kamu: " + (finalTxt + " " + interim).trim();
         setState("hearing");
       };
-      r.onerror = () => {
+      r.onerror = (ev) => {
         V.recActive = false;
+        const code = ev && ev.error ? String(ev.error) : "";
+        if (code === "not-allowed" || code === "service-not-allowed" || code === "audio-capture") {
+          V.recFailCount = 99;
+          toast("Pengenalan suara perangkat tidak diizinkan. Gunakan kotak ketik di bawah.");
+        } else if (code !== "no-speech" && code !== "aborted") {
+          V.recFailCount++;
+        }
       };
       r.onend = () => {
         V.recActive = false;
         const text = finalTxt.trim();
-        if (text && V.on && !V.muted) {
+        if (text && V.on && !V.muted && V.state !== "speaking") {
           turnText(text);
-        } else if (V.on && !V.muted && V.state !== "speaking" && V.state !== "thinking") {
-          setTimeout(() => { if (V.on && !V.muted && V.state === "listening" && isFreeActive()) startRec(); }, 350);
+        } else if (V.on && !V.muted && V.state === "listening" && isFreeActive()) {
+          scheduleRecRestart(550);
         }
       };
       V.rec = r;
@@ -334,6 +384,7 @@
       return true;
     } catch {
       V.recActive = false;
+      V.recFailCount++;
       return false;
     }
   }
@@ -344,22 +395,17 @@
     V.chunks = []; V.pre = []; V.speech = false; V.voicedMs = 0;
     if (V.muted) { stopRec(); setState("muted"); return; }
     setState("listening");
-    // Saat mode Gratis aktif & perangkat mendukung SpeechRecognition -> 0 token Gemini!
     if (isFreeActive() && SR) {
-      startRec();
+      scheduleRecRestart(320); // jeda anti-echo setelah Azura selesai bicara
     } else {
       stopRec();
     }
   }
 
   function onAudio(e) {
-    if (V.recActive) return; // ditangani Web Speech Recognition
+    if (V.recActive || V.state === "speaking" || V.state === "thinking") return;
     if (V.state !== "listening" && V.state !== "hearing") return;
-    if (isFreeActive() && SR) return;
-    if (isFreeActive() && !SR) {
-      // Pada WebView tanpa SpeechRecognition, jangan kirim audio ke Gemini agar tidak muncul notif kuota habis!
-      return;
-    }
+    if (isFreeActive()) return; // Mode gratis tidak pernah kirim WAV ke Gemini
     const data = e.inputBuffer.getChannelData(0);
     let sum = 0;
     for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
@@ -401,19 +447,18 @@
     turnAudio(encodeWav(all, V.ctx.sampleRate));
   }
 
-  /* ---------- giliran teks (dipakai Mode Gratis / SpeechRecognition / input ketik) ---------- */
+  /* ---------- giliran teks ---------- */
   async function turnText(heard) {
     const tk = V.token;
     stopRec();
+    stopSpeaking();
     setState("thinking");
     el("voice-heard").textContent = "Kamu: " + heard;
 
     let clean = "", mood = "santai";
     const eng = getEngine();
     const tryGeminiText = eng !== "browser" && !V.geminiChatBlocked;
-
-    // Cek perintah lokal instan terlebih dahulu (acak karakter, ganti baju, buka studio)
-    const isLocalCmd = /(acak.*(karakter|baju|outfit|pakaian|gaya)|buka.*(studio|library|karakter|lemari)|(pakai|ganti|coba).*\b(blazer|hoodie|trench|kulit|leather|bomber|sweater|rajut|kimono|hanbok|dress|satin|techwear|kemeja|oxford|sporty|tracksuit)\b)/i.test(heard);
+    const isLocalCmd = /(acak.*(karakter|baju|outfit|pakaian|gaya)|buka.*(studio|library|karakter|lemari|avatar)|(pakai|ganti|coba).*\b(blazer|hoodie|trench|kulit|leather|bomber|sweater|rajut|kimono|hanbok|dress|satin|techwear|kemeja|oxford|sporty|tracksuit)\b)/i.test(heard);
 
     if (isLocalCmd || !tryGeminiText) {
       const res = localReply(heard);
@@ -456,13 +501,10 @@
     if (tk === V.token && V.on) startListening();
   }
 
-  /* ---------- giliran audio (khusus Mode Gemini / Otomatis jika kuota tersedia) ---------- */
+  /* ---------- giliran audio (Gemini) ---------- */
   async function turnAudio(wav) {
     const tk = V.token;
-    if (isFreeActive()) {
-      startListening();
-      return;
-    }
+    if (isFreeActive()) { startListening(); return; }
     try {
       const contents = await buildContents();
       contents.push({ role: "user", parts: [{ inlineData: { mimeType: "audio/wav", data: await toB64(wav) } }, { text: "(ini ucapan pengguna lewat suara)" }] });
@@ -495,10 +537,7 @@
         renderPicks();
         const fallbackMsg = "Mode suara gratis perangkat sudah aktif. Kamu bisa langsung lanjut ngobrol atau ketik pesan di bawah.";
         el("voice-said").textContent = fallbackMsg;
-        if (!V.notifiedFallback) {
-          V.notifiedFallback = true;
-          toast("Beralih otomatis ke Mode Gratis (Perangkat).");
-        }
+        if (!V.notifiedFallback) { V.notifiedFallback = true; toast("Beralih otomatis ke Mode Gratis (Perangkat)."); }
         await speakOut(fallbackMsg, "santai", tk);
       } else {
         toast(friendlyError(err));
@@ -507,7 +546,7 @@
     if (tk === V.token && V.on) startListening();
   }
 
-  /* ---------- bersuara ---------- */
+  /* ---------- bersuara (Perbaikan tuntas Web Speech API!) ---------- */
   async function synth(text, mood) {
     const tone = TONE[mood] || "santai dan akrab";
     for (let i = V.ttsIdx; i < TTS_MODELS.length; i++) {
@@ -534,9 +573,7 @@
         V.ttsIdx = i;
         return buf;
       } catch (err) {
-        if (/quota|429|api key|permission|401|403|terhubung|belum dipasang/i.test(String(err))) {
-          throw err;
-        }
+        if (/quota|429|api key|permission|401|403|terhubung|belum dipasang/i.test(String(err))) throw err;
       }
     }
     return null;
@@ -552,55 +589,98 @@
   }
 
   function pickIndonesianVoice() {
-    if (!window.speechSynthesis) return null;
-    const voices = window.speechSynthesis.getVoices() || [];
+    const voices = refreshVoices();
     return (
-      voices.find((v) => /id[-_]ID/i.test(v.lang) && /google|female|gadis|damayanti|natural/i.test(v.name)) ||
+      voices.find((v) => /id[-_]ID/i.test(v.lang) && /google|gadis|damayanti|natural|female|perempuan/i.test(v.name)) ||
       voices.find((v) => /id[-_]ID/i.test(v.lang)) ||
       voices.find((v) => /^id/i.test(v.lang)) ||
       voices.find((v) => /ms[-_]MY/i.test(v.lang)) ||
+      voices.find((v) => v.default) ||
+      voices[0] ||
       null
     );
   }
 
-  function browserSpeak(text, mood) {
-    return new Promise((res) => {
-      if (!window.speechSynthesis || !text) return res();
+  function speakChunk(chunk, mood, alive) {
+    return new Promise((resolve) => {
+      if (!SS || !chunk || !alive()) return resolve();
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(watchdog);
+        resolve();
+      };
+      // Watchdog anti-macet berdasarkan perkiraan durasi bicara
+      const words = chunk.split(/\s+/).length;
+      const maxMs = Math.max(4500, words * 850 + 2500);
+      const watchdog = setTimeout(finish, maxMs);
+
       try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
+        const u = new SpeechSynthesisUtterance(chunk);
         u.lang = "id-ID";
         const best = pickIndonesianVoice();
         if (best) u.voice = best;
         const basePitch = VOICE_PITCH[settings.voice || "Kore"] || 1.04;
         const moodPitch = mood === "semangat" || mood === "tawa" ? 0.08 : mood === "sedih" ? -0.06 : 0;
-        u.pitch = Math.max(0.7, Math.min(1.4, basePitch + moodPitch));
-        u.rate = mood === "semangat" ? 1.05 : mood === "sedih" ? 0.92 : 1.0;
-        V.localPulse = 1;
-        const finish = () => { V.localPulse = 0; res(); };
+        u.pitch = Math.max(0.75, Math.min(1.35, basePitch + moodPitch));
+        u.rate = mood === "semangat" ? 1.04 : mood === "sedih" ? 0.92 : 0.98;
+        u.volume = 1;
         u.onend = finish;
         u.onerror = finish;
-        window.speechSynthesis.speak(u);
+        if (SS.paused) SS.resume();
+        SS.speak(u);
       } catch {
-        V.localPulse = 0;
-        res();
+        finish();
       }
     });
   }
 
+  async function browserSpeak(text, mood, alive) {
+    if (!SS || !text) {
+      toast("Perangkat ini belum mendukung suara bawaan (TTS).");
+      return;
+    }
+    try {
+      SS.cancel();
+    } catch {}
+    // Jeda 60ms wajib setelah cancel() agar Chrome/Android WebView tidak membatalkan ucapan baru
+    await new Promise((r) => setTimeout(r, 60));
+    if (!alive()) return;
+
+    const chunks = splitSentences(text, 130);
+    V.localPulse = 1;
+    // Keep-alive resume() mencegah pause bug di Chrome panjang
+    clearInterval(V.keepAliveTimer);
+    V.keepAliveTimer = setInterval(() => {
+      if (SS && SS.speaking && SS.paused) { try { SS.resume(); } catch {} }
+    }, 3000);
+
+    try {
+      for (const ch of chunks) {
+        if (!alive()) break;
+        await speakChunk(ch, mood, alive);
+      }
+    } finally {
+      clearInterval(V.keepAliveTimer);
+      V.localPulse = 0;
+    }
+  }
+
   async function speakOut(text, mood, tk) {
     if (!text) return;
+    stopRec(); // anti-echo: pastikan mic berhenti selama Azura bicara
     const id = ++V.speakId;
     const alive = () => V.on && tk === V.token && id === V.speakId;
     setState("speaking");
 
     const eng = getEngine();
     if (eng === "browser" || (eng === "auto" && V.geminiTtsBlocked)) {
-      await browserSpeak(text, mood);
+      await browserSpeak(text, mood, alive);
       return;
     }
 
-    const parts = splitSentences(text);
+    const parts = splitSentences(text, 220);
     let next = synth(parts[0], mood);
     for (let i = 0; i < parts.length; i++) {
       let buf;
@@ -610,18 +690,15 @@
         if (!alive()) return;
         V.geminiTtsBlocked = true;
         renderPicks();
-        if (!V.notifiedFallback) {
-          V.notifiedFallback = true;
-          toast("Beralih otomatis ke suara gratis perangkat.");
-        }
-        await browserSpeak(parts.slice(i).join(" "), mood);
+        if (!V.notifiedFallback) { V.notifiedFallback = true; toast("Beralih otomatis ke suara gratis perangkat."); }
+        await browserSpeak(parts.slice(i).join(" "), mood, alive);
         return;
       }
       if (!alive()) return;
       if (!buf) {
         V.geminiTtsBlocked = true;
         renderPicks();
-        await browserSpeak(parts.slice(i).join(" "), mood);
+        await browserSpeak(parts.slice(i).join(" "), mood, alive);
         return;
       }
       next = i + 1 < parts.length ? synth(parts[i + 1], mood) : null;
@@ -634,22 +711,25 @@
   function stopSpeaking() {
     V.speakId++;
     V.localPulse = 0;
+    clearInterval(V.keepAliveTimer);
     if (V.playSrc) { try { V.playSrc.stop(); } catch {} V.playSrc = null; }
-    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    if (SS) try { SS.cancel(); } catch {}
   }
 
   /* ---------- buka / tutup ---------- */
   async function openVoice() {
+    unlockSpeech();
     if (V.on) return;
     if (busy) { toast("Tunggu jawaban yang sedang berjalan selesai dulu."); return; }
 
-    // AudioContext tetap dibuat agar suara & animasi jalan mulus meski mikrofon ditolak
     const AC = window.AudioContext || window.webkitAudioContext;
-    V.ctx = new AC();
-    if (V.ctx.state === "suspended") await V.ctx.resume().catch(() => {});
-    V.outAn = V.ctx.createAnalyser(); V.outAn.fftSize = 512; V.outAn.connect(V.ctx.destination);
+    if (AC) {
+      V.ctx = new AC();
+      if (V.ctx.state === "suspended") await V.ctx.resume().catch(() => {});
+      V.outAn = V.ctx.createAnalyser(); V.outAn.fftSize = 512; V.outAn.connect(V.ctx.destination);
+    }
 
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && V.ctx) {
       try {
         V.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
         V.src = V.ctx.createMediaStreamSource(V.stream);
@@ -658,11 +738,12 @@
         V.src.connect(V.proc); V.proc.connect(V.mute0); V.mute0.connect(V.ctx.destination);
         V.proc.onaudioprocess = onAudio;
       } catch {
-        toast("Mikrofon belum aktif. Kamu tetap bisa ketik pesan di Mode Suara.");
+        toast("Mikrofon belum aktif. Kamu tetap bisa ketik pesan & Tes Suara.");
       }
     }
 
-    V.on = true; V.token++; V.muted = false; V.cal = { t0: performance.now(), sum: 0, n: 0 }; V.floor = 0.01;
+    V.on = true; V.token++; V.muted = false; V.recFailCount = 0;
+    V.cal = { t0: performance.now(), sum: 0, n: 0 }; V.floor = 0.01;
     el("voice-mute").classList.remove("on"); el("voice").hidden = false;
     if (window.AzuraAvatar) AzuraAvatar.start(document.getElementById("voice-avatar"));
     el("voice-heard").textContent = ""; el("voice-said").textContent = "";
@@ -687,12 +768,41 @@
     scrollToBottom();
   }
 
-  // Input ketik cepat di Mode Suara (bekerja 100% di semua perangkat!)
+  // Tombol Tes Suara langsung (memastikan audio keluar)
+  const testBtn = el("voice-test");
+  if (testBtn) {
+    testBtn.addEventListener("click", () => {
+      unlockSpeech();
+      previewVoice();
+    });
+  }
+
+  // Tombol Tap-to-Talk Bicara manual
+  const talkBtn = el("voice-tap-talk");
+  if (talkBtn) {
+    talkBtn.addEventListener("click", () => {
+      unlockSpeech();
+      if (!V.on) return;
+      stopSpeaking();
+      V.muted = false;
+      V.recFailCount = 0;
+      el("voice-mute").classList.remove("on");
+      if (SR) {
+        setState("listening");
+        const ok = startRec();
+        if (!ok) toast("Gunakan kotak ketik di bawah untuk berbicara.");
+      } else {
+        toast("Perangkat ini belum mendukung mic otomatis, silakan ketik di bawah.");
+      }
+    });
+  }
+
   const vForm = el("voice-text-form");
   const vInput = el("voice-text-in");
   if (vForm && vInput) {
     vForm.addEventListener("submit", (e) => {
       e.preventDefault();
+      unlockSpeech();
       const txt = vInput.value.trim();
       if (!txt || !V.on) return;
       vInput.value = "";
@@ -722,6 +832,7 @@
   });
 
   el("voice-orb").addEventListener("click", () => {
+    unlockSpeech();
     if (!V.on) return;
     if (V.state === "speaking") { stopSpeaking(); startListening(); }
     else if (V.state === "hearing") finishUtterance();

@@ -1,26 +1,28 @@
-/* ===== Azura 3D v1.2.0 — Smooth Stylized Full-Body Character (Studio Edition) =====
-   PBR MeshStandardMaterial halus (kulit matte lembut, kain satin, logam berkilau),
-   tanpa garis tinta kasar "AI slop", tubuh penuh dari kepala sampai sepatu,
-   rotasi 360° (turntable) + preset kamera (Wajah / Setengah / Penuh). */
+/* ===== Azura 3D v1.3.0 — True 3D Anime VTuber Character =====
+   - Wajah anime tirus halus dengan mata bertekstur CanvasTexture resolusi tinggi
+     (iris gradasi, pupil tajam, dual highlight berkilau, bulu mata melengkung).
+   - Rambut anime berlapis dengan helaian poni/samping meruncing (bukan bola polos!).
+   - Shader toon/cel anime lembut + cahaya pastel studio (bukan hitam-putih / garis kasar).
+   - Tubuh penuh (kepala sampai sepatu/boots), putar 360°, & kompatibel 1.024+ outfit. */
 (function () {
   "use strict";
   const A = { ok: false, on: false, style: null, camMode: "full" };
   window.AzuraAvatar = A;
 
   const DEFAULT_STYLE = {
-    name: "Azura Studio Classic",
-    skin: "#f1c7b0",
-    hairColor: "#2d2238",
-    hairShade: "#1c1425",
+    name: "Azura VTuber Anime",
+    skin: "#fde3d2",
+    hairColor: "#3b2c5a",
+    hairShade: "#24193b",
     hairStyle: "long_waves",
     eyeColor: "#3b82f6",
     outfitStyle: "blazer",
     outfitColor: "#1e3a8a",
-    accentColor: "#f59e0b",
-    pantsColor: "#1f2937",
+    accentColor: "#f472b6",
+    pantsColor: "#1e293b",
     shoeColor: "#f8fafc",
-    accessory: "earrings",
-    bgTheme: "ocean",
+    accessory: "headset",
+    bgTheme: "sakura",
     heightScale: 1.0,
     shoulderScale: 1.0,
   };
@@ -29,49 +31,174 @@
 
   const S = {
     state: "idle", mood: "santai", level: 0, lvl: 0, t: 0, px: 0, py: 0,
-    blinkAt: 2.8, blinkT: -1,
-    rotY: 0, targetRotY: 0, camY: 0.45, camZ: 7.4, lookY: 0.3,
-    tCamY: 0.45, tCamZ: 7.4, tLookY: 0.3,
+    blinkAt: 2.6, blinkT: -1,
+    rotY: 0, targetRotY: 0, camY: 0.25, camZ: 8.6, lookY: 0.05,
+    tCamY: 0.25, tCamZ: 8.6, tLookY: 0.05,
     dragging: false, lastX: 0,
   };
-  const E = { smile: 0.36, brow: 0, asym: 0, eye: 1, squint: 0.92, open: 0, yaw: 0, pitch: 0, tilt: 0, lid: 0, lx: 0, ly: 0 };
+  const E = { smile: 0.42, brow: 0, asym: 0, eye: 1, squint: 0.96, open: 0, yaw: 0, pitch: 0, tilt: 0, lid: 0, lx: 0, ly: 0 };
 
   const MOOD = {
-    senang:   { smile: 0.72, brow: 0,     asym: 0,    eye: 1.0,  squint: 0.88, open: 0,    pitch: 0 },
-    semangat: { smile: 0.94, brow: -0.06, asym: 0,    eye: 1.06, squint: 0.94, open: 0.1,  pitch: -0.03 },
-    peduli:   { smile: 0.3,  brow: 0.32,  asym: 0,    eye: 1.0,  squint: 0.96, open: 0,    pitch: 0.03 },
-    sedih:    { smile: -0.4, brow: 0.72,  asym: 0,    eye: 0.92, squint: 0.9,  open: 0,    pitch: 0.07 },
-    kaget:    { smile: 0,    brow: -0.22, asym: 0,    eye: 1.15, squint: 1.0,  open: 0.42, pitch: -0.04 },
-    mikir:    { smile: 0.06, brow: 0.16,  asym: 0.5,  eye: 0.98, squint: 0.95, open: 0,    pitch: -0.04 },
-    bangga:   { smile: 0.62, brow: -0.12, asym: 0,    eye: 1.0,  squint: 0.86, open: 0,    pitch: -0.06 },
-    santai:   { smile: 0.36, brow: 0,     asym: 0,    eye: 1.0,  squint: 0.92, open: 0,    pitch: 0 },
-    tawa:     { smile: 1.0,  brow: 0,     asym: 0,    eye: 1.0,  squint: 0.48, open: 0.38, pitch: -0.03 },
+    senang:   { smile: 0.78, brow: 0,     asym: 0,    eye: 1.0,  squint: 0.92, open: 0,    pitch: 0 },
+    semangat: { smile: 1.0,  brow: -0.06, asym: 0,    eye: 1.08, squint: 0.98, open: 0.14, pitch: -0.03 },
+    peduli:   { smile: 0.34, brow: 0.34,  asym: 0,    eye: 1.0,  squint: 0.98, open: 0,    pitch: 0.03 },
+    sedih:    { smile: -0.4, brow: 0.75,  asym: 0,    eye: 0.92, squint: 0.9,  open: 0,    pitch: 0.08 },
+    kaget:    { smile: 0,    brow: -0.22, asym: 0,    eye: 1.16, squint: 1.0,  open: 0.46, pitch: -0.04 },
+    mikir:    { smile: 0.08, brow: 0.16,  asym: 0.5,  eye: 0.98, squint: 0.96, open: 0,    pitch: -0.04 },
+    bangga:   { smile: 0.68, brow: -0.12, asym: 0,    eye: 1.0,  squint: 0.88, open: 0,    pitch: -0.06 },
+    santai:   { smile: 0.42, brow: 0,     asym: 0,    eye: 1.0,  squint: 0.96, open: 0,    pitch: 0 },
+    tawa:     { smile: 1.0,  brow: 0,     asym: 0,    eye: 1.0,  squint: 0.42, open: 0.44, pitch: -0.03 },
   };
 
   let T, renderer, scene, camera, root, charG, bodyG, headG, hairG, outfitG, legsG, accG, plinthG;
-  let canvas, raf = 0, last = 0, ro = null;
-  let eyeG = [], browM = [], mouthLine, mouthOpen, tongue, cheeks = [], tails = [];
+  let canvas, raf = 0, last = 0, ro = null, toonGrad = null;
+  let eyeG = [], browM = [], mouthLine, mouthOpen, tongue, cheeks = [], tails = [], ahoge = null;
+  const texCache = new Map();
 
   function shadeHex(hex, amt) {
     const c = parseInt(String(hex || "#888888").replace("#", ""), 16);
     const r = Math.max(0, Math.min(255, ((c >> 16) & 255) + amt));
     const g = Math.max(0, Math.min(255, ((c >> 8) & 255) + amt));
     const b = Math.max(0, Math.min(255, (c & 255) + amt));
-    return (r << 16) | (g << 8) | b;
+    return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
   }
 
-  // Material PBR halus & artistik (no harsh AI slop outlines)
-  function skinMat(hex) {
-    return new T.MeshStandardMaterial({ color: new T.Color(hex), roughness: 0.68, metalness: 0.02 });
+  // Tekstur mata anime resolusi tinggi (CanvasTexture)
+  function getAnimeEyeTexture(eyeHex, isRight) {
+    const key = eyeHex + (isRight ? "_R" : "_L");
+    if (texCache.has(key)) return texCache.get(key);
+    const cv = document.createElement("canvas");
+    cv.width = 256; cv.height = 256;
+    const ctx = cv.getContext("2d");
+    ctx.clearRect(0, 0, 256, 256);
+
+    // Sklera putih halus
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(128, 134, 102, 92, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#fffdfd";
+    ctx.fill();
+    ctx.clip();
+
+    // Bayangan kelopak atas di sklera
+    const topSh = ctx.createLinearGradient(0, 42, 0, 118);
+    topSh.addColorStop(0, "rgba(130, 118, 155, 0.34)");
+    topSh.addColorStop(1, "rgba(130, 118, 155, 0)");
+    ctx.fillStyle = topSh;
+    ctx.fillRect(0, 40, 256, 90);
+
+    // Iris anime gradasi kaya
+    const ig = ctx.createLinearGradient(128, 56, 128, 222);
+    ig.addColorStop(0, shadeHex(eyeHex, -52));
+    ig.addColorStop(0.55, eyeHex);
+    ig.addColorStop(1, shadeHex(eyeHex, 85));
+    ctx.beginPath();
+    ctx.ellipse(128, 138, 66, 78, 0, 0, Math.PI * 2);
+    ctx.fillStyle = ig;
+    ctx.fill();
+
+    // Garis luar iris
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = shadeHex(eyeHex, -68);
+    ctx.stroke();
+
+    // Cincin glow bawah khas anime
+    const glow = ctx.createRadialGradient(128, 184, 8, 128, 184, 52);
+    glow.addColorStop(0, "rgba(255,255,255,0.88)");
+    glow.addColorStop(0.5, shadeHex(eyeHex, 95) + "99");
+    glow.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(128, 178, 48, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pupil gelap lembut
+    ctx.beginPath();
+    ctx.ellipse(128, 136, 26, 33, 0, 0, Math.PI * 2);
+    ctx.fillStyle = shadeHex(eyeHex, -85);
+    ctx.fill();
+
+    // Highlight kilau utama + sekunder khas VTuber
+    const dir = isRight ? -1 : 1;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.ellipse(128 + dir * 24, 98, 22, 18, dir * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(128 - dir * 28, 166, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(128 + dir * 8, 182, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Bulu mata atas tebal melengkung dengan sayap (winged eyeliner)
+    ctx.beginPath();
+    const s = isRight ? 1 : -1;
+    ctx.moveTo(128 - s * 102, 106);
+    ctx.quadraticCurveTo(128, 36, 128 + s * 116, 86);
+    ctx.lineWidth = 22;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#22172e";
+    ctx.stroke();
+
+    // Aksen kelopak lipatan (double eyelid)
+    ctx.beginPath();
+    ctx.moveTo(128 - s * 66, 48);
+    ctx.quadraticCurveTo(128, 26, 128 + s * 66, 44);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(120, 72, 80, 0.55)";
+    ctx.stroke();
+
+    // Garis bulu mata bawah tipis
+    ctx.beginPath();
+    ctx.moveTo(128 - s * 62, 212);
+    ctx.quadraticCurveTo(128, 226, 128 + s * 62, 208);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(45, 30, 52, 0.45)";
+    ctx.stroke();
+
+    const tex = new T.CanvasTexture(cv);
+    if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
+    tex.needsUpdate = true;
+    texCache.set(key, tex);
+    return tex;
   }
-  function fabricMat(hex, rough) {
-    return new T.MeshStandardMaterial({ color: new T.Color(hex), roughness: rough == null ? 0.62 : rough, metalness: 0.06 });
+
+  function getBlushTexture() {
+    if (texCache.has("blush")) return texCache.get("blush");
+    const cv = document.createElement("canvas");
+    cv.width = 128; cv.height = 64;
+    const ctx = cv.getContext("2d");
+    const g = ctx.createRadialGradient(64, 32, 4, 64, 32, 54);
+    g.addColorStop(0, "rgba(255, 130, 165, 0.72)");
+    g.addColorStop(1, "rgba(255, 130, 165, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 64);
+    // Garis blush anime tipis
+    ctx.strokeStyle = "rgba(244, 114, 160, 0.35)";
+    ctx.lineWidth = 2.5;
+    [-18, 0, 18].forEach((ox) => {
+      ctx.beginPath();
+      ctx.moveTo(64 + ox - 5, 39);
+      ctx.lineTo(64 + ox + 5, 25);
+      ctx.stroke();
+    });
+    const tex = new T.CanvasTexture(cv);
+    texCache.set("blush", tex);
+    return tex;
   }
-  function hairMat(hex) {
-    return new T.MeshStandardMaterial({ color: new T.Color(hex), roughness: 0.38, metalness: 0.14 });
+
+  function animeToon(hex) {
+    if (!toonGrad) {
+      toonGrad = new T.DataTexture(new Uint8Array([155, 215, 255]), 3, 1, T.RedFormat);
+      toonGrad.minFilter = toonGrad.magFilter = T.NearestFilter;
+      toonGrad.needsUpdate = true;
+    }
+    return new T.MeshToonMaterial({ color: new T.Color(hex), gradientMap: toonGrad });
   }
   function metalMat(hex) {
-    return new T.MeshStandardMaterial({ color: new T.Color(hex), roughness: 0.22, metalness: 0.82 });
+    return new T.MeshStandardMaterial({ color: new T.Color(hex), roughness: 0.24, metalness: 0.75 });
   }
   function clearGroup(g) {
     while (g.children.length) {
@@ -84,6 +211,45 @@
     m.position.set(x || 0, y || 0, z || 0);
     m.scale.set(sx == null ? 1 : sx, sy == null ? 1 : sy, sz == null ? 1 : sz);
     return m;
+  }
+
+  // Geometri helaian rambut anime meruncing (bukan bola!)
+  function makeHairStrand(mat, len, width, curveZ) {
+    const curve = new T.CatmullRomCurve3([
+      new T.Vector3(0, 0, 0),
+      new T.Vector3(0, -len * 0.45, curveZ * 0.7),
+      new T.Vector3(0, -len, curveZ * 0.15),
+    ]);
+    const g = new T.TubeGeometry(curve, 14, width, 10, false);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const t = Math.max(0, Math.min(1, -y / len));
+      const taper = 1 - Math.pow(t, 1.35) * 0.86;
+      pos.setX(i, pos.getX(i) * taper * 1.35);
+      pos.setZ(i, pos.getZ(i) * (0.45 + 0.55 * taper));
+    }
+    g.computeVertexNormals();
+    return new T.Mesh(g, mat);
+  }
+
+  // Geometri kepala anime tirus lembut (dagu halus)
+  function createAnimeHeadGeo() {
+    const pts = [
+      new T.Vector2(0.01, -0.78),
+      new T.Vector2(0.18, -0.70),
+      new T.Vector2(0.39, -0.50),
+      new T.Vector2(0.56, -0.22),
+      new T.Vector2(0.64, 0.08),
+      new T.Vector2(0.63, 0.34),
+      new T.Vector2(0.54, 0.55),
+      new T.Vector2(0.34, 0.69),
+      new T.Vector2(0.01, 0.74),
+    ];
+    const g = new T.LatheGeometry(pts, 36);
+    g.scale(1.0, 1.0, 0.92);
+    g.computeVertexNormals();
+    return g;
   }
 
   function buildScene() {
@@ -109,25 +275,22 @@
     headG.add(hairG);
     headG.add(accG);
 
-    // Podium studio melingkar halus ala showcase karakter modern
+    // Podium studio VTuber bercahaya halus
     plinthG = new T.Group();
     plinthG.position.set(0, -1.86, 0);
-    const base = place(new T.CylinderGeometry(1.18, 1.28, 0.12, 48), fabricMat("#1e293b", 0.35), 0, 0, 0);
-    const ring = place(new T.TorusGeometry(1.19, 0.018, 12, 64), metalMat("#60a5fa"), 0, 0.06, 0);
+    const base = place(new T.CylinderGeometry(1.16, 1.28, 0.1, 48), animeToon("#24293d"), 0, 0, 0);
+    const ring = place(new T.TorusGeometry(1.18, 0.02, 12, 64), metalMat("#f472b6"), 0, 0.055, 0);
     ring.rotation.x = Math.PI / 2;
     plinthG.add(base, ring);
     root.add(plinthG);
 
-    // Studio 3-point + hemisphere lighting (halus, dimensional, hangat & bersih)
-    scene.add(new T.HemisphereLight(0xf8fafc, 0x334155, 0.85));
-    const key = new T.DirectionalLight(0xfff5e9, 1.1);
-    key.position.set(3.2, 4.8, 5.0);
+    // Pencahayaan anime pastel bersih
+    scene.add(new T.HemisphereLight(0xfff7fb, 0x4c4f7a, 0.92));
+    const key = new T.DirectionalLight(0xfff4ea, 0.75);
+    key.position.set(2.5, 4.5, 5.2);
     scene.add(key);
-    const fill = new T.DirectionalLight(0xbfdbfe, 0.55);
-    fill.position.set(-3.5, 2.0, 2.8);
-    scene.add(fill);
-    const rim = new T.DirectionalLight(0x93c5fd, 0.72);
-    rim.position.set(-2.0, 3.0, -4.2);
+    const rim = new T.DirectionalLight(0xa5b4fc, 0.65);
+    rim.position.set(-3.0, 2.5, -3.5);
     scene.add(rim);
 
     rebuildCharacter();
@@ -140,22 +303,23 @@
     const sScale = Math.max(0.9, Math.min(1.14, Number(cfg.shoulderScale) || 1.0));
 
     const M = {
-      skin: skinMat(cfg.skin),
-      skinShade: skinMat(shadeHex(cfg.skin, -18)),
-      hair: hairMat(cfg.hairColor),
-      hairD: hairMat(shadeHex(cfg.hairColor, -28)),
-      cloth: fabricMat(cfg.outfitColor, 0.58),
-      clothD: fabricMat(shadeHex(cfg.outfitColor, -24), 0.68),
-      clothL: fabricMat(shadeHex(cfg.outfitColor, 26), 0.52),
-      pants: fabricMat(cfg.pantsColor || shadeHex(cfg.outfitColor, -42), 0.66),
-      shoe: fabricMat(cfg.shoeColor || "#f8fafc", 0.36),
-      acc: fabricMat(cfg.accentColor, 0.42),
-      white: fabricMat("#f8fafc", 0.52),
-      dark: fabricMat("#1e293b", 0.5),
+      skin: animeToon(cfg.skin),
+      skinShade: animeToon(shadeHex(cfg.skin, -18)),
+      hair: animeToon(cfg.hairColor),
+      hairD: animeToon(shadeHex(cfg.hairColor, -26)),
+      hairHi: animeToon(shadeHex(cfg.hairColor, 34)),
+      cloth: animeToon(cfg.outfitColor),
+      clothD: animeToon(shadeHex(cfg.outfitColor, -24)),
+      clothL: animeToon(shadeHex(cfg.outfitColor, 26)),
+      pants: animeToon(cfg.pantsColor || "#1e293b"),
+      shoe: animeToon(cfg.shoeColor || "#f8fafc"),
+      acc: animeToon(cfg.accentColor),
+      white: animeToon("#ffffff"),
+      dark: animeToon("#1f2433"),
       metal: metalMat(cfg.accentColor),
     };
 
-    const sph = new T.SphereGeometry(1, 36, 26);
+    const sph = new T.SphereGeometry(1, 28, 20);
 
     clearGroup(outfitG);
     clearGroup(legsG);
@@ -167,236 +331,225 @@
     for (let i = headG.children.length - 1; i >= 0; i--) {
       if (headG.children[i] !== hairG && headG.children[i] !== accG) headG.remove(headG.children[i]);
     }
-    eyeG = []; browM = []; cheeks = []; tails = [];
+    eyeG = []; browM = []; cheeks = []; tails = []; ahoge = null;
 
     charG.scale.set(1, hScale, 1);
 
-    /* ---- Leher halus & Torso proporsional remaja/dewasa ---- */
-    bodyG.add(place(new T.CylinderGeometry(0.14, 0.17, 0.48, 28), M.skin, 0, 0.72, -0.02));
-    // Bahu & dada sculpted
-    outfitG.add(place(new T.CylinderGeometry(0.5 * sScale, 0.39, 0.92, 36), M.cloth, 0, 0.08, 0, 1.08, 1, 0.68));
-    // Pinggang & pinggul
-    outfitG.add(place(new T.CylinderGeometry(0.39, 0.46, 0.52, 36), M.clothD, 0, -0.58, 0, 1.06, 1, 0.7));
+    /* ---- Leher & Tubuh Anime Remaja/Dewasa Proporsional ---- */
+    bodyG.add(place(new T.CylinderGeometry(0.12, 0.155, 0.46, 24), M.skin, 0, 0.72, -0.02));
+    outfitG.add(place(new T.CylinderGeometry(0.46 * sScale, 0.34, 0.88, 32), M.cloth, 0, 0.1, 0, 1.08, 1, 0.68));
+    outfitG.add(place(new T.CylinderGeometry(0.34, 0.45, 0.5, 32), M.clothD, 0, -0.56, 0, 1.06, 1, 0.72));
 
-    // Lengan halus + tangan
+    // Lengan ramping + tangan
     [-1, 1].forEach((sx) => {
-      const shX = sx * 0.59 * sScale;
-      outfitG.add(place(sph, M.cloth, shX, 0.44, 0, 0.21, 0.19, 0.2));
-      const upperArm = place(new T.CylinderGeometry(0.135, 0.115, 0.64, 24), M.cloth, shX + sx * 0.08, 0.08, 0.01);
-      upperArm.rotation.z = sx * 0.12;
-      outfitG.add(upperArm);
-      const foreArm = place(new T.CylinderGeometry(0.11, 0.09, 0.56, 24), M.cloth, shX + sx * 0.15, -0.44, 0.04);
-      foreArm.rotation.z = sx * 0.06;
-      foreArm.rotation.x = -0.08;
-      outfitG.add(foreArm);
-      // Manset aksen
-      outfitG.add(place(new T.CylinderGeometry(0.098, 0.095, 0.06, 24), M.acc, shX + sx * 0.16, -0.7, 0.06));
-      // Tangan halus
-      outfitG.add(place(sph, M.skin, shX + sx * 0.17, -0.82, 0.07, 0.085, 0.11, 0.075));
+      const shX = sx * 0.55 * sScale;
+      outfitG.add(place(sph, M.cloth, shX, 0.44, 0, 0.19, 0.17, 0.18));
+      const ua = place(new T.CylinderGeometry(0.12, 0.1, 0.62, 22), M.cloth, shX + sx * 0.08, 0.08, 0.01);
+      ua.rotation.z = sx * 0.12;
+      outfitG.add(ua);
+      const fa = place(new T.CylinderGeometry(0.095, 0.078, 0.56, 22), M.cloth, shX + sx * 0.15, -0.44, 0.04);
+      fa.rotation.z = sx * 0.06; fa.rotation.x = -0.08;
+      outfitG.add(fa);
+      outfitG.add(place(new T.CylinderGeometry(0.088, 0.085, 0.06, 22), M.acc, shX + sx * 0.16, -0.7, 0.06));
+      outfitG.add(place(sph, M.skin, shX + sx * 0.17, -0.82, 0.07, 0.078, 0.1, 0.068));
     });
 
-    /* ---- Kaki Penuh + Sepatu Modern (terlihat saat rotasi 360°!) ---- */
+    /* ---- Kaki & Sepatu Platform Anime ---- */
     [-1, 1].forEach((sx) => {
-      const lx = sx * 0.22;
-      // Celana / rok bawah
-      legsG.add(place(new T.CylinderGeometry(0.18, 0.13, 0.92, 26), M.pants, lx, -1.08, 0));
-      // Pergelangan / betis bawah
-      legsG.add(place(new T.CylinderGeometry(0.115, 0.095, 0.24, 22), M.skin, lx, -1.58, 0));
-      // Sepatu / sneaker stylish
-      legsG.add(place(sph, M.shoe, lx, -1.72, 0.1, 0.135, 0.09, 0.25));
-      legsG.add(place(new T.BoxGeometry(0.24, 0.055, 0.44), M.dark, lx, -1.79, 0.08));
-      legsG.add(place(new T.BoxGeometry(0.25, 0.028, 0.18), M.acc, lx, -1.72, 0.06));
+      const lx = sx * 0.2;
+      legsG.add(place(new T.CylinderGeometry(0.155, 0.115, 0.9, 24), M.pants, lx, -1.06, 0));
+      legsG.add(place(new T.CylinderGeometry(0.1, 0.082, 0.28, 20), M.skin, lx, -1.56, 0));
+      legsG.add(place(sph, M.shoe, lx, -1.72, 0.09, 0.128, 0.095, 0.24));
+      legsG.add(place(new T.BoxGeometry(0.22, 0.06, 0.44), M.dark, lx, -1.8, 0.07));
+      legsG.add(place(new T.BoxGeometry(0.23, 0.03, 0.16), M.acc, lx, -1.72, 0.05));
     });
 
     /* ---- Detail 16 Gaya Pakaian ---- */
     const os = cfg.outfitStyle || "blazer";
     if (os === "blazer" || os === "crop_blazer") {
-      outfitG.add(place(new T.BoxGeometry(0.34, 0.62, 0.2), M.white, 0, 0.18, 0.24));
+      outfitG.add(place(new T.BoxGeometry(0.32, 0.6, 0.18), M.white, 0, 0.2, 0.22));
       [-1, 1].forEach((sx) => {
-        const lapel = place(new T.BoxGeometry(0.13, 0.6, 0.08), M.clothL, sx * 0.17, 0.2, 0.3);
+        const lapel = place(new T.BoxGeometry(0.12, 0.56, 0.07), M.clothL, sx * 0.16, 0.22, 0.28);
         lapel.rotation.z = sx * 0.24;
         outfitG.add(lapel);
       });
-      [-0.08, -0.26].forEach((y) => outfitG.add(place(sph, M.metal, 0, y, 0.34, 0.036, 0.036, 0.024)));
-      if (os === "crop_blazer") {
-        outfitG.add(place(new T.CylinderGeometry(0.42, 0.42, 0.06, 28), M.acc, 0, -0.34, 0, 1.07, 1, 0.72));
-      }
-    } else if (os === "trench_coat") {
-      const collar = place(new T.TorusGeometry(0.34, 0.065, 14, 32), M.clothL, 0, 0.52, -0.02, 1.1, 0.8, 0.86);
-      collar.rotation.x = Math.PI / 2;
-      outfitG.add(collar);
-      outfitG.add(place(new T.BoxGeometry(0.9, 0.085, 0.64), M.acc, 0, -0.32, 0));
-      [-0.12, 0.12].forEach((x) => {
-        [0.14, -0.06].forEach((y) => outfitG.add(place(sph, M.metal, x, y, 0.34, 0.032, 0.032, 0.02)));
-      });
-    } else if (os === "hoodie" || os === "sporty") {
-      const hood = place(new T.TorusGeometry(0.36, 0.11, 14, 32), M.clothL, 0, 0.5, -0.08, 1.05, 0.84, 0.92);
-      hood.rotation.x = Math.PI / 2.2;
-      outfitG.add(hood);
+      // Pita VTuber rapi di kerah
       [-1, 1].forEach((sx) => {
-        outfitG.add(place(new T.CylinderGeometry(0.016, 0.016, 0.4, 10), M.acc, sx * 0.11, 0.24, 0.35));
+        const rib = place(sph, M.acc, sx * 0.1, 0.36, 0.33, 0.11, 0.06, 0.035);
+        rib.rotation.z = -sx * 0.38;
+        outfitG.add(rib);
       });
-      if (os === "sporty") {
-        outfitG.add(place(new T.BoxGeometry(0.045, 0.86, 0.06), M.white, 0, 0.06, 0.33));
-      }
+      outfitG.add(place(sph, M.metal, 0, 0.36, 0.35, 0.045, 0.045, 0.03));
+      if (os === "crop_blazer") outfitG.add(place(new T.CylinderGeometry(0.4, 0.4, 0.06, 28), M.acc, 0, -0.32, 0, 1.07, 1, 0.72));
+    } else if (os === "trench_coat") {
+      const collar = place(new T.TorusGeometry(0.31, 0.06, 12, 30), M.clothL, 0, 0.5, -0.02, 1.08, 0.8, 0.86);
+      collar.rotation.x = Math.PI / 2; outfitG.add(collar);
+      outfitG.add(place(new T.BoxGeometry(0.84, 0.08, 0.6), M.acc, 0, -0.32, 0));
+    } else if (os === "hoodie" || os === "sporty") {
+      const hood = place(new T.TorusGeometry(0.34, 0.1, 12, 30), M.clothL, 0, 0.48, -0.08, 1.05, 0.84, 0.9);
+      hood.rotation.x = Math.PI / 2.2; outfitG.add(hood);
+      [-1, 1].forEach((sx) => outfitG.add(place(new T.CylinderGeometry(0.015, 0.015, 0.38, 10), M.acc, sx * 0.1, 0.24, 0.33)));
+      if (os === "sporty") outfitG.add(place(new T.BoxGeometry(0.042, 0.84, 0.06), M.white, 0, 0.08, 0.31));
     } else if (os === "leather_jacket" || os === "bomber") {
-      const collar = place(new T.TorusGeometry(0.3, 0.072, 12, 28), M.dark, 0, 0.52, 0, 1.06, 0.78, 0.82);
-      collar.rotation.x = Math.PI / 2;
-      outfitG.add(collar);
-      outfitG.add(place(new T.BoxGeometry(0.04, 0.84, 0.06), M.metal, 0.05, 0.08, 0.34));
-      outfitG.add(place(new T.BoxGeometry(0.28, 0.62, 0.14), M.acc, -0.03, 0.18, 0.27));
-      if (os === "bomber") outfitG.add(place(new T.CylinderGeometry(0.42, 0.42, 0.1, 28), M.dark, 0, -0.34, 0, 1.06, 1, 0.72));
+      const collar = place(new T.TorusGeometry(0.28, 0.068, 12, 28), M.dark, 0, 0.5, 0, 1.05, 0.78, 0.82);
+      collar.rotation.x = Math.PI / 2; outfitG.add(collar);
+      outfitG.add(place(new T.BoxGeometry(0.038, 0.8, 0.055), M.metal, 0.04, 0.08, 0.32));
+      outfitG.add(place(new T.BoxGeometry(0.26, 0.6, 0.12), M.acc, -0.03, 0.18, 0.25));
     } else if (os === "sweater" || os === "cardigan" || os === "tunic") {
-      const neck = place(new T.TorusGeometry(0.28, 0.08, 14, 30), M.clothL, 0, 0.52, 0, 1.0, 0.88, 0.84);
-      neck.rotation.x = Math.PI / 2;
-      outfitG.add(neck);
-      if (os === "cardigan") outfitG.add(place(new T.BoxGeometry(0.28, 0.82, 0.14), M.white, 0, 0.08, 0.28));
-      else if (os === "tunic") outfitG.add(place(new T.BoxGeometry(0.9, 0.06, 0.64), M.acc, 0, -0.22, 0));
-      else outfitG.add(place(new T.TorusGeometry(0.36, 0.036, 10, 28), M.acc, 0, 0.08, 0.02, 1.32, 0.82, 0.88));
+      const neck = place(new T.TorusGeometry(0.27, 0.075, 12, 28), M.clothL, 0, 0.5, 0, 1.0, 0.88, 0.84);
+      neck.rotation.x = Math.PI / 2; outfitG.add(neck);
+      if (os === "cardigan") outfitG.add(place(new T.BoxGeometry(0.26, 0.8, 0.13), M.white, 0, 0.08, 0.26));
+      else if (os === "tunic") outfitG.add(place(new T.BoxGeometry(0.84, 0.06, 0.6), M.acc, 0, -0.22, 0));
     } else if (os === "oxford" || os === "vest_academy") {
-      const collar = place(new T.TorusGeometry(0.28, 0.048, 10, 28), M.white, 0, 0.52, 0.02, 1.04, 0.84, 0.82);
-      collar.rotation.x = Math.PI / 2;
-      outfitG.add(collar);
-      outfitG.add(place(new T.BoxGeometry(0.09, 0.48, 0.04), M.acc, 0, 0.2, 0.34));
-      if (os === "vest_academy") outfitG.add(place(new T.BoxGeometry(0.46, 0.4, 0.1), M.white, 0, 0.3, 0.29));
+      const collar = place(new T.TorusGeometry(0.27, 0.045, 10, 26), M.white, 0, 0.5, 0.02, 1.04, 0.84, 0.82);
+      collar.rotation.x = Math.PI / 2; outfitG.add(collar);
+      outfitG.add(place(new T.BoxGeometry(0.085, 0.46, 0.038), M.acc, 0, 0.2, 0.32));
+      if (os === "vest_academy") outfitG.add(place(new T.BoxGeometry(0.42, 0.38, 0.09), M.white, 0, 0.3, 0.27));
     } else if (os === "kimono" || os === "hanbok") {
       [-1, 1].forEach((sx) => {
-        const fold = place(new T.BoxGeometry(0.14, 0.72, 0.07), M.acc, sx * 0.12, 0.22, 0.31);
-        fold.rotation.z = sx * 0.36;
-        outfitG.add(fold);
+        const fold = place(new T.BoxGeometry(0.13, 0.68, 0.06), M.acc, sx * 0.11, 0.22, 0.29);
+        fold.rotation.z = sx * 0.36; outfitG.add(fold);
       });
-      outfitG.add(place(new T.CylinderGeometry(0.42, 0.44, 0.24, 32), M.acc, 0, -0.26, 0, 1.08, 1, 0.72));
-      outfitG.add(place(sph, M.white, 0, -0.26, 0.34, 0.085, 0.065, 0.04));
+      outfitG.add(place(new T.CylinderGeometry(0.4, 0.42, 0.22, 30), M.acc, 0, -0.26, 0, 1.08, 1, 0.72));
     } else if (os === "satin_dress") {
-      outfitG.add(place(new T.CylinderGeometry(0.38, 0.44, 0.28, 28), M.skin, 0, 0.44, 0, 1.04, 1, 0.68));
-      const trim = place(new T.TorusGeometry(0.44, 0.028, 10, 32), M.acc, 0, 0.28, 0.02, 1.08, 0.7, 0.7);
-      trim.rotation.x = Math.PI / 2;
-      outfitG.add(trim);
-      outfitG.add(place(new T.CylinderGeometry(0.44, 0.64, 0.78, 36), M.cloth, 0, -0.78, 0, 1.08, 1, 0.76));
+      outfitG.add(place(new T.CylinderGeometry(0.36, 0.42, 0.26, 26), M.skin, 0, 0.44, 0, 1.04, 1, 0.68));
+      outfitG.add(place(new T.CylinderGeometry(0.42, 0.64, 0.78, 34), M.cloth, 0, -0.78, 0, 1.08, 1, 0.76));
     } else if (os === "techwear") {
-      outfitG.add(place(new T.CylinderGeometry(0.28, 0.31, 0.24, 24), M.dark, 0, 0.52, 0.02, 1.06, 1, 0.9));
+      outfitG.add(place(new T.CylinderGeometry(0.26, 0.29, 0.22, 22), M.dark, 0, 0.5, 0.02, 1.06, 1, 0.9));
       [-1, 1].forEach((sx) => {
-        const strap = place(new T.BoxGeometry(0.065, 0.84, 0.065), M.acc, sx * 0.2, 0.1, 0.33);
-        strap.rotation.z = sx * -0.18;
-        outfitG.add(strap);
+        const strap = place(new T.BoxGeometry(0.06, 0.8, 0.06), M.acc, sx * 0.18, 0.1, 0.31);
+        strap.rotation.z = sx * -0.18; outfitG.add(strap);
       });
-      outfitG.add(place(new T.BoxGeometry(0.28, 0.14, 0.07), M.dark, 0, -0.18, 0.35));
-      outfitG.add(place(new T.BoxGeometry(0.24, 0.028, 0.08), M.acc, 0, -0.18, 0.36));
     }
 
-    /* ---- Kepala Halus Sculpted (Proporsi Remaja/Dewasa) ---- */
-    headG.add(place(sph, M.skin, 0, 0, 0, 0.64, 0.72, 0.62));
+    /* ---- Kepala Anime Halus (Dagu Tirus!) ---- */
+    headG.add(place(createAnimeHeadGeo(), M.skin, 0, 0, 0));
     // Telinga
-    [-1, 1].forEach((sx) => headG.add(place(sph, M.skinShade, sx * 0.62, -0.05, -0.03, 0.085, 0.13, 0.055)));
-    // Hidung halus
-    headG.add(place(sph, M.skinShade, 0, -0.1, 0.61, 0.036, 0.052, 0.032));
+    [-1, 1].forEach((sx) => headG.add(place(sph, M.skinShade, sx * 0.63, -0.04, -0.02, 0.08, 0.125, 0.055)));
+    // Titik hidung mungil anime
+    headG.add(place(sph, M.skinShade, 0, -0.16, 0.57, 0.024, 0.036, 0.022));
 
-    /* ---- Mata Almond Berwarna & Glossy ---- */
+    /* ---- Mata Anime CanvasTexture Resolusi Tinggi ---- */
+    const blushTex = getBlushTexture();
     [-1, 1].forEach((sx) => {
       const g = new T.Group();
-      g.position.set(sx * 0.23, 0.035, 0.56);
-      g.rotation.y = sx * 0.26;
-      g.add(place(sph, new T.MeshBasicMaterial({ color: 0xffffff }), 0, 0, 0, 0.125, 0.095, 0.03));
-      g.add(place(sph, new T.MeshBasicMaterial({ color: new T.Color(cfg.eyeColor) }), 0, -0.006, 0.012, 0.078, 0.082, 0.03));
-      g.add(place(sph, new T.MeshBasicMaterial({ color: 0x0f172a }), 0, -0.01, 0.02, 0.038, 0.044, 0.03));
-      g.add(place(sph, new T.MeshBasicMaterial({ color: 0xffffff }), 0.032, 0.035, 0.028, 0.025, 0.025, 0.02));
-      const lash = place(new T.BoxGeometry(0.25, 0.028, 0.032), new T.MeshBasicMaterial({ color: 0x1e1828 }), 0, 0.078, 0.018);
-      lash.rotation.z = -sx * 0.07;
-      g.add(lash);
+      g.position.set(sx * 0.245, 0.02, 0.525);
+      g.rotation.y = sx * 0.24;
+      const eyePlane = new T.Mesh(
+        new T.PlaneGeometry(0.32, 0.31),
+        new T.MeshBasicMaterial({ map: getAnimeEyeTexture(cfg.eyeColor, sx > 0), transparent: true, depthWrite: false })
+      );
+      g.add(eyePlane);
       g.userData = { sx, bx: g.position.x, by: g.position.y };
       headG.add(g);
       eyeG.push(g);
 
-      const br = place(new T.BoxGeometry(0.19, 0.025, 0.024), new T.MeshBasicMaterial({ color: shadeHex(cfg.hairColor, -24) }), sx * 0.23, 0.2, 0.55);
-      br.rotation.y = sx * 0.26;
-      br.userData = { sx, y: 0.2 };
+      // Alis anime ramping ekspresif
+      const br = place(new T.BoxGeometry(0.2, 0.02, 0.015), new T.MeshBasicMaterial({ color: shadeHex(cfg.hairColor, -28) }), sx * 0.245, 0.22, 0.53);
+      br.rotation.y = sx * 0.24;
+      br.userData = { sx, y: 0.22 };
       headG.add(br);
       browM.push(br);
 
-      const ch = place(sph, new T.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.14 }), sx * 0.36, -0.15, 0.45, 0.1, 0.045, 0.02);
-      ch.rotation.y = sx * 0.46;
+      // Blush gradasi pipi anime
+      const ch = new T.Mesh(
+        new T.PlaneGeometry(0.22, 0.11),
+        new T.MeshBasicMaterial({ map: blushTex, transparent: true, opacity: 0.45, depthWrite: false })
+      );
+      ch.position.set(sx * 0.34, -0.16, 0.49);
+      ch.rotation.y = sx * 0.36;
       headG.add(ch);
       cheeks.push(ch);
     });
 
-    /* ---- Mulut / Bibir Natural ---- */
-    mouthLine = new T.Mesh(new T.TorusGeometry(0.072, 0.013, 10, 28, Math.PI), new T.MeshBasicMaterial({ color: 0xc96b76 }));
-    mouthLine.position.set(0, -0.28, 0.56);
+    /* ---- Mulut Anime Ekspresif ---- */
+    mouthLine = new T.Mesh(new T.TorusGeometry(0.068, 0.011, 8, 26, Math.PI), new T.MeshBasicMaterial({ color: 0xc26576 }));
+    mouthLine.position.set(0, -0.34, 0.505);
     mouthLine.rotation.z = Math.PI;
     headG.add(mouthLine);
-    mouthOpen = new T.Mesh(sph, new T.MeshBasicMaterial({ color: 0x7a2737 }));
-    mouthOpen.position.set(0, -0.29, 0.555);
+    mouthOpen = new T.Mesh(sph, new T.MeshBasicMaterial({ color: 0x7c2338 }));
+    mouthOpen.position.set(0, -0.35, 0.5);
     headG.add(mouthOpen);
-    tongue = new T.Mesh(sph, new T.MeshBasicMaterial({ color: 0xe07c8b }));
-    tongue.position.set(0, -0.31, 0.56);
+    tongue = new T.Mesh(sph, new T.MeshBasicMaterial({ color: 0xf47292 }));
+    tongue.position.set(0, -0.38, 0.504);
     headG.add(tongue);
 
-    /* ---- 12 Model Rambut Halus Sculpted ---- */
+    /* ---- Rambut Anime Berlapis dengan Helaian Meruncing ---- */
+    hairG.add(place(sph, M.hairD, 0, 0.16, -0.1, 0.72, 0.72, 0.68));
+    // Poni anime berlapis (5 helaian meruncing melengkung!)
+    [-2, -1, 0, 1, 2].forEach((i) => {
+      const s = makeHairStrand(i === 0 ? M.hairHi : M.hair, 0.58 - Math.abs(i) * 0.04, 0.105, 0.2);
+      s.position.set(i * 0.17, 0.72 - Math.abs(i) * 0.04, 0.44 - Math.abs(i) * 0.06);
+      s.rotation.z = i * 0.1;
+      s.rotation.y = i * 0.16;
+      hairG.add(s);
+    });
+
+    // Helaian framing wajah kanan-kiri (ciri khas VTuber anime!)
+    [-1, 1].forEach((sx) => {
+      const len = cfg.hairStyle === "short_undercut" ? 0.48 : 0.96;
+      const side = makeHairStrand(M.hair, len, 0.115, 0.12);
+      side.position.set(sx * 0.58, 0.46, 0.22);
+      side.rotation.z = sx * -0.06;
+      hairG.add(side);
+    });
+
+    // Ahoge kecil melengkung khas anime (hidup saat bicara!)
+    ahoge = new T.Group();
+    ahoge.position.set(0.06, 0.82, 0.05);
+    const ah = makeHairStrand(M.hairHi, 0.36, 0.055, 0.28);
+    ah.rotation.z = Math.PI - 0.5;
+    ahoge.add(ah);
+    hairG.add(ahoge);
+
+    // Variasi belakang 12 Model Rambut
     const hs = cfg.hairStyle || "long_waves";
-    hairG.add(place(sph, M.hairD, 0, 0.12, -0.1, 0.72, 0.7, 0.68));
-    if (hs === "short_undercut") {
-      [-1, 0, 1].forEach((i) => {
-        const b = place(sph, M.hair, i * 0.2, 0.54 - Math.abs(i) * 0.04, 0.36, 0.2, 0.18, 0.16);
-        b.rotation.z = -i * 0.22;
-        hairG.add(b);
-      });
-    } else {
-      [-2, -1, 1, 2].forEach((i) => {
-        const b = place(sph, M.hair, i * 0.17, 0.46 - Math.abs(i) * 0.05, 0.45 - Math.abs(i) * 0.06, 0.16, 0.28, 0.11);
-        b.rotation.z = i * 0.22;
-        b.rotation.y = i * 0.15;
-        hairG.add(b);
-      });
-    }
-    if (hs !== "short_undercut" && hs !== "low_bun") {
-      [-1, 1].forEach((sx) => {
-        const len = (hs === "sleek_bob" || hs === "messy_fluffy") ? 0.46 : 0.68;
-        const lock = place(sph, M.hair, sx * 0.59, -0.12, 0.16, 0.115, len, 0.18);
-        lock.rotation.z = -sx * 0.06;
-        hairG.add(lock);
-      });
-    }
     if (hs === "long_waves" || hs === "half_up" || hs === "layered_shag") {
-      [-0.38, 0, 0.38].forEach((x, idx) => {
+      [-0.4, -0.2, 0, 0.2, 0.4].forEach((x, idx) => {
         const p = new T.Group();
-        p.position.set(x, -0.18, -0.38);
-        for (let j = 0; j < 4; j++) {
-          p.add(place(sph, j % 2 === 0 ? M.hair : M.hairD, Math.sin(j * 1.4 + idx) * 0.05, -j * 0.32, -j * 0.03, 0.26 - j * 0.03, 0.28, 0.18));
-        }
-        p.userData = { sx: x < 0 ? -1 : 1, phase: idx * 1.3 };
-        hairG.add(p);
-        tails.push(p);
+        p.position.set(x, 0.25, -0.52);
+        const st = makeHairStrand(idx % 2 === 0 ? M.hair : M.hairD, 1.55 - Math.abs(x) * 0.4, 0.18, -0.15);
+        p.add(st);
+        p.userData = { sx: x < 0 ? -1 : 1, phase: idx * 0.9 };
+        hairG.add(p); tails.push(p);
       });
-      if (hs === "half_up") hairG.add(place(sph, M.acc, 0, 0.52, -0.56, 0.2, 0.09, 0.09));
+      if (hs === "half_up") hairG.add(place(sph, M.acc, 0, 0.48, -0.58, 0.2, 0.09, 0.09));
     } else if (hs === "high_ponytail") {
       const p = new T.Group();
-      p.position.set(0, 0.52, -0.62);
+      p.position.set(0, 0.58, -0.62);
       p.add(place(sph, M.acc, 0, 0, 0.08, 0.14, 0.14, 0.1));
-      for (let j = 0; j < 5; j++) p.add(place(sph, M.hair, 0, -j * 0.28, -0.08 - j * 0.06, 0.22 - j * 0.03, 0.26, 0.16));
-      p.userData = { sx: 1, phase: 0.4 };
+      const st = makeHairStrand(M.hair, 1.6, 0.22, -0.25);
+      p.add(st);
+      p.userData = { sx: 1, phase: 0.3 };
       hairG.add(p); tails.push(p);
     } else if (hs === "low_bun") {
-      hairG.add(place(sph, M.hair, 0, -0.18, -0.68, 0.26, 0.24, 0.22));
-      hairG.add(place(new T.TorusGeometry(0.22, 0.038, 10, 24), M.acc, 0, -0.18, -0.6));
+      hairG.add(place(sph, M.hair, 0, -0.14, -0.7, 0.27, 0.25, 0.22));
+      hairG.add(place(new T.TorusGeometry(0.23, 0.036, 10, 24), M.acc, 0, -0.14, -0.62));
     } else if (hs === "side_braid") {
       const p = new T.Group();
-      p.position.set(0.52, -0.08, -0.08);
-      for (let j = 0; j < 5; j++) p.add(place(sph, j % 2 === 0 ? M.hair : M.hairD, 0.03 * (j % 2 ? 1 : -1), -j * 0.22, j * 0.07, 0.14 - j * 0.014, 0.15, 0.13));
-      p.add(place(sph, M.acc, 0, -1.04, 0.3, 0.08, 0.06, 0.06));
-      p.userData = { sx: 1, phase: 0.8 };
+      p.position.set(0.56, 0.1, -0.05);
+      p.add(makeHairStrand(M.hair, 1.25, 0.13, 0.24));
+      p.add(place(sph, M.acc, 0, -1.12, 0.12, 0.08, 0.06, 0.06));
+      p.userData = { sx: 1, phase: 0.7 };
       hairG.add(p); tails.push(p);
     } else if (hs === "twin_braids") {
       [-1, 1].forEach((sx, idx) => {
         const p = new T.Group();
-        p.position.set(sx * 0.58, -0.04, -0.2);
-        for (let j = 0; j < 4; j++) p.add(place(sph, j % 2 === 0 ? M.hair : M.hairD, sx * 0.03, -j * 0.24, j * 0.04, 0.12, 0.16, 0.12));
-        p.add(place(sph, M.acc, sx * 0.03, -0.94, 0.14, 0.08, 0.06, 0.06));
-        p.userData = { sx, phase: idx * 1.5 };
+        p.position.set(sx * 0.62, 0.36, -0.22);
+        p.add(makeHairStrand(M.hair, 1.4, 0.15, 0.12));
+        p.add(place(sph, M.acc, 0, 0.02, 0.06, 0.11, 0.11, 0.08));
+        p.userData = { sx, phase: idx * 1.4 };
         hairG.add(p); tails.push(p);
       });
     } else {
-      const hScale = hs === "shoulder_straight" ? 0.88 : hs === "wolf_cut" ? 0.78 : 0.62;
-      hairG.add(place(new T.CylinderGeometry(0.68, hs === "wolf_cut" ? 0.78 : 0.7, hScale, 32), M.hairD, 0, -0.2 - (hScale - 0.6) * 0.3, -0.18, 1, 1, 0.72));
+      const len = hs === "shoulder_straight" ? 1.15 : hs === "wolf_cut" ? 1.05 : 0.72;
+      [-0.36, 0, 0.36].forEach((x, idx) => {
+        const p = new T.Group();
+        p.position.set(x, 0.28, -0.5);
+        p.add(makeHairStrand(idx === 1 ? M.hairD : M.hair, len, 0.19, -0.12));
+        p.userData = { sx: x < 0 ? -1 : 1, phase: idx * 1.1 };
+        hairG.add(p); tails.push(p);
+      });
     }
 
     /* ---- 10 Aksesori ---- */
@@ -404,49 +557,42 @@
     if (acc === "glasses" || acc === "sunglasses") {
       const lensMat = acc === "sunglasses" ? new T.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.6, transparent: true, opacity: 0.88 }) : null;
       [-1, 1].forEach((sx) => {
-        accG.add(place(new T.TorusGeometry(0.145, 0.018, 10, 26), M.metal, sx * 0.23, 0.035, 0.63, 1.15, 0.86, 1));
-        if (lensMat) accG.add(place(sph, lensMat, sx * 0.23, 0.035, 0.62, 0.16, 0.115, 0.018));
+        accG.add(place(new T.TorusGeometry(0.145, 0.016, 10, 26), M.metal, sx * 0.245, 0.02, 0.6, 1.15, 0.86, 1));
+        if (lensMat) accG.add(place(sph, lensMat, sx * 0.245, 0.02, 0.59, 0.16, 0.115, 0.018));
       });
-      accG.add(place(new T.BoxGeometry(0.14, 0.018, 0.018), M.metal, 0, 0.05, 0.63));
+      accG.add(place(new T.BoxGeometry(0.14, 0.016, 0.016), M.metal, 0, 0.04, 0.6));
     } else if (acc === "earrings") {
       [-1, 1].forEach((sx) => {
-        const hoop = place(new T.TorusGeometry(0.072, 0.015, 10, 22), M.metal, sx * 0.64, -0.21, -0.02);
-        hoop.rotation.y = Math.PI / 2;
-        accG.add(hoop);
+        const hoop = place(new T.TorusGeometry(0.068, 0.014, 10, 22), M.metal, sx * 0.65, -0.2, -0.02);
+        hoop.rotation.y = Math.PI / 2; accG.add(hoop);
       });
     } else if (acc === "pearl_necklace") {
       for (let i = -4; i <= 4; i++) {
         const a = (i / 4) * 0.9;
-        outfitG.add(place(sph, M.white, Math.sin(a) * 0.28, 0.48 - Math.cos(a) * 0.06, Math.cos(a) * 0.24, 0.035, 0.035, 0.035));
+        outfitG.add(place(sph, M.white, Math.sin(a) * 0.26, 0.48 - Math.cos(a) * 0.06, Math.cos(a) * 0.23, 0.032, 0.032, 0.032));
       }
     } else if (acc === "choker") {
-      const ch = place(new T.TorusGeometry(0.16, 0.026, 10, 28), M.dark, 0, 0.66, -0.01);
-      ch.rotation.x = Math.PI / 2;
-      bodyG.add(ch);
-      bodyG.add(place(sph, M.metal, 0, 0.66, 0.16, 0.038, 0.038, 0.025));
+      const ch = place(new T.TorusGeometry(0.145, 0.024, 10, 26), M.dark, 0, 0.65, -0.01);
+      ch.rotation.x = Math.PI / 2; bodyG.add(ch);
+      bodyG.add(place(sph, M.metal, 0, 0.65, 0.145, 0.036, 0.036, 0.022));
     } else if (acc === "scarf") {
-      const sc = place(new T.TorusGeometry(0.3, 0.1, 14, 30), M.acc, 0, 0.56, 0.02, 1.06, 0.9, 0.86);
-      sc.rotation.x = Math.PI / 2;
-      outfitG.add(sc);
-      outfitG.add(place(new T.BoxGeometry(0.18, 0.56, 0.085), M.acc, 0.18, 0.2, 0.34));
+      const sc = place(new T.TorusGeometry(0.29, 0.095, 12, 28), M.acc, 0, 0.56, 0.02, 1.06, 0.9, 0.86);
+      sc.rotation.x = Math.PI / 2; outfitG.add(sc);
+      outfitG.add(place(new T.BoxGeometry(0.17, 0.54, 0.08), M.acc, 0.18, 0.2, 0.32));
     } else if (acc === "headset") {
-      accG.add(place(new T.TorusGeometry(0.75, 0.035, 12, 42, Math.PI), M.dark, 0, 0.06, -0.05));
+      accG.add(place(new T.TorusGeometry(0.76, 0.034, 12, 42, Math.PI), M.dark, 0, 0.08, -0.04));
       [-1, 1].forEach((sx) => {
-        const cup = place(new T.CylinderGeometry(0.2, 0.2, 0.14, 28), M.dark, sx * 0.75, 0.03, -0.05);
-        cup.rotation.z = Math.PI / 2;
-        accG.add(cup);
-        const ring = place(new T.TorusGeometry(0.125, 0.022, 10, 24), M.metal, sx * 0.82, 0.03, -0.05);
-        ring.rotation.y = Math.PI / 2;
-        accG.add(ring);
+        const cup = place(new T.CylinderGeometry(0.2, 0.2, 0.13, 28), M.dark, sx * 0.76, 0.04, -0.04);
+        cup.rotation.z = Math.PI / 2; accG.add(cup);
+        const ring = place(new T.TorusGeometry(0.125, 0.022, 10, 24), M.metal, sx * 0.83, 0.04, -0.04);
+        ring.rotation.y = Math.PI / 2; accG.add(ring);
       });
     } else if (acc === "hair_clip") {
-      const clip = place(new T.BoxGeometry(0.22, 0.048, 0.042), M.metal, -0.37, 0.47, 0.48);
-      clip.rotation.z = 0.26;
-      accG.add(clip);
+      const clip = place(new T.BoxGeometry(0.22, 0.045, 0.04), M.metal, -0.36, 0.48, 0.46);
+      clip.rotation.z = 0.26; accG.add(clip);
     } else if (acc === "beret") {
       const br = place(sph, M.acc, 0.14, 0.76, -0.03, 0.74, 0.2, 0.7);
-      br.rotation.z = -0.18;
-      accG.add(br);
+      br.rotation.z = -0.18; accG.add(br);
       accG.add(place(new T.CylinderGeometry(0.025, 0.025, 0.1, 10), M.acc, 0.19, 0.95, -0.03));
     }
 
@@ -476,20 +622,19 @@
     let nod = 0, bounce = 0;
 
     if (st === "speaking") {
-      const l = Math.min(1, S.lvl * 1.55);
-      open = Math.max(open, Math.min(0.9, l * 1.45 + (l > 0.05 ? 0.16 * Math.abs(Math.sin(t * 13)) : 0)));
-      nod = Math.sin(t * 4.5) * 0.022 * l;
+      const l = Math.min(1, S.lvl * 1.6);
+      open = Math.max(open, Math.min(0.95, l * 1.5 + (l > 0.05 ? 0.16 * Math.abs(Math.sin(t * 13)) : 0)));
+      nod = Math.sin(t * 4.8) * 0.025 * l;
       bounce = l;
       yaw *= 0.4;
     } else if (st === "hearing") {
-      tilt = 0.06 + Math.sin(t * 2.2) * 0.015;
-      nod = Math.sin(t * 3.0) * 0.014;
-      eyeS *= 1.04;
-      sm = Math.max(sm, 0.34);
+      tilt = 0.08 + Math.sin(t * 2.2) * 0.016;
+      nod = Math.sin(t * 3.0) * 0.015;
+      eyeS *= 1.05; sm = Math.max(sm, 0.36);
     } else if (st === "thinking") {
-      tilt = -0.08; pitch = -0.06; yaw = -0.14; lookX = -0.7; lookY = 0.6; brow = Math.max(brow, 0.16);
+      tilt = -0.09; pitch = -0.06; yaw = -0.14; lookX = -0.7; lookY = 0.6; brow = Math.max(brow, 0.18);
     } else if (st === "muted") {
-      lid = 0.88; pitch = 0.14; open = 0; yaw *= 0.25;
+      lid = 0.9; pitch = 0.14; open = 0; yaw *= 0.25;
     }
     if (st !== "speaking") open = Math.min(open, P.open);
 
@@ -497,8 +642,8 @@
     let blink = 0;
     if (S.blinkT >= 0) {
       S.blinkT += dt;
-      blink = Math.sin(Math.min(1, S.blinkT / 0.16) * Math.PI);
-      if (S.blinkT > 0.16) { S.blinkT = -1; S.blinkAt = t + 2.5 + Math.random() * 3.2; }
+      blink = Math.sin(Math.min(1, S.blinkT / 0.15) * Math.PI);
+      if (S.blinkT > 0.15) { S.blinkT = -1; S.blinkAt = t + 2.3 + Math.random() * 3.2; }
     }
 
     E.smile = damp(E.smile, sm, 7, dt);
@@ -514,40 +659,39 @@
     E.lx = damp(E.lx, lookX, 8, dt);
     E.ly = damp(E.ly, lookY, 8, dt);
 
-    headG.rotation.set(E.pitch + Math.sin(t * 0.75) * 0.01, E.yaw + Math.sin(t * 0.5) * 0.025, E.tilt + Math.sin(t * 0.65) * 0.008);
+    headG.rotation.set(E.pitch + Math.sin(t * 0.8) * 0.012, E.yaw + Math.sin(t * 0.5) * 0.025, E.tilt + Math.sin(t * 0.65) * 0.01);
     bodyG.rotation.y = E.yaw * 0.16;
-    charG.position.y = Math.sin(t * 1.3) * 0.018 - bounce * 0.008;
+    charG.position.y = Math.sin(t * 1.4) * 0.018 - bounce * 0.01;
 
     const closed = Math.min(1, Math.max(blink, E.lid));
     eyeG.forEach((g) => {
       g.scale.set(E.eye, Math.max(0.08, E.eye * E.squint * (1 - closed)), 1);
-      g.position.x = g.userData.bx + E.lx * 0.02;
-      g.position.y = g.userData.by + E.ly * 0.014;
+      g.position.x = g.userData.bx + E.lx * 0.018;
+      g.position.y = g.userData.by + E.ly * 0.012;
     });
     browM.forEach((b) => {
       const sx = b.userData.sx;
-      const up = sx > 0 ? E.asym * 0.045 : 0;
       b.rotation.z = -sx * E.brow * 0.28;
-      b.position.y = b.userData.y + up + (E.eye - 1) * 0.07;
+      b.position.y = b.userData.y + (sx > 0 ? E.asym * 0.045 : 0) + (E.eye - 1) * 0.06;
     });
     if (mouthLine && mouthOpen && tongue) {
       const o = E.open;
-      mouthLine.visible = o < 0.1;
+      mouthLine.visible = o < 0.09;
       const s = E.smile;
-      mouthLine.scale.set(1 + 0.32 * Math.abs(s), s >= 0 ? 0.16 + 0.8 * s : -(0.16 + 0.8 * -s), 1);
-      mouthLine.position.y = -0.28 + (s < 0 ? -0.018 : 0);
+      mouthLine.scale.set(1 + 0.35 * Math.abs(s), s >= 0 ? 0.18 + 0.85 * s : -(0.18 + 0.85 * -s), 1);
       mouthOpen.visible = tongue.visible = o >= 0.06;
-      mouthOpen.scale.set(0.055 + o * 0.032 + Math.max(0, s) * 0.02, 0.01 + o * 0.095, 0.025);
-      mouthOpen.position.y = -0.27 - o * 0.036;
-      tongue.scale.set(0.034 + o * 0.018, Math.max(0.001, o * 0.032), 0.025);
-      tongue.position.y = -0.27 - o * 0.036 - o * 0.034;
+      mouthOpen.scale.set(0.056 + o * 0.035 + Math.max(0, s) * 0.02, 0.01 + o * 0.095, 0.025);
+      mouthOpen.position.y = -0.33 - o * 0.036;
+      tongue.scale.set(0.036 + o * 0.018, Math.max(0.001, o * 0.032), 0.025);
+      tongue.position.y = -0.33 - o * 0.036 - o * 0.032;
     }
-    cheeks.forEach((c) => { c.material.opacity = 0.1 + Math.max(0, E.smile) * 0.16; });
+    cheeks.forEach((c) => { c.material.opacity = 0.26 + Math.max(0, E.smile) * 0.32; });
     tails.forEach((p) => {
       const { sx, phase } = p.userData;
-      p.rotation.z = sx * (0.03 + Math.sin(t * 1.5 + phase) * 0.028 + bounce * Math.sin(t * 8 + phase) * 0.024) - E.tilt * 0.35;
-      p.rotation.x = Math.sin(t * 1.2 + phase) * 0.018;
+      p.rotation.z = sx * (0.04 + Math.sin(t * 1.6 + phase) * 0.035 + bounce * Math.sin(t * 8 + phase) * 0.03) - E.tilt * 0.35;
+      p.rotation.x = Math.sin(t * 1.3 + phase) * 0.022;
     });
+    if (ahoge) ahoge.rotation.z = Math.sin(t * 2.5) * 0.12 + bounce * 0.15;
   }
 
   function size() {
@@ -564,15 +708,12 @@
     el.dataset.orbitBound = "1";
     el.style.cursor = "grab";
     el.addEventListener("pointerdown", (e) => {
-      S.dragging = true;
-      S.lastX = e.clientX;
-      el.style.cursor = "grabbing";
+      S.dragging = true; S.lastX = e.clientX; el.style.cursor = "grabbing";
       if (el.setPointerCapture) try { el.setPointerCapture(e.pointerId); } catch {}
     });
     el.addEventListener("pointermove", (e) => {
       if (!S.dragging) return;
-      const dx = e.clientX - S.lastX;
-      S.lastX = e.clientX;
+      const dx = e.clientX - S.lastX; S.lastX = e.clientX;
       S.targetRotY += dx * 0.012;
     });
     const end = () => { S.dragging = false; el.style.cursor = "grab"; };
@@ -593,7 +734,7 @@
     canvas = nextCanvas;
     try {
       renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
-    } catch (e) { return false; }
+    } catch { return false; }
     renderer.setClearColor(0x000000, 0);
     if (T.SRGBColorSpace) renderer.outputColorSpace = T.SRGBColorSpace;
     scene = new T.Scene();
@@ -612,8 +753,7 @@
       });
     }
     canvas.addEventListener("webglcontextlost", (e) => {
-      e.preventDefault();
-      A.stop();
+      e.preventDefault(); A.stop();
       if (canvas && canvas.parentElement) canvas.parentElement.classList.remove("has3d");
     });
     A.ok = true;
@@ -623,8 +763,7 @@
   function frame(now) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
-    last = now;
-    S.t += dt;
+    last = now; S.t += dt;
     update(dt);
     renderer.render(scene, camera);
   }
@@ -632,13 +771,13 @@
   A.setCameraMode = function (mode) {
     A.camMode = mode || "full";
     if (mode === "face") {
-      S.tCamY = 1.62; S.tCamZ = 3.05; S.tLookY = 1.54;
+      S.tCamY = 1.62; S.tCamZ = 2.95; S.tLookY = 1.54;
       if (plinthG) plinthG.visible = false;
     } else if (mode === "bust") {
-      S.tCamY = 0.85; S.tCamZ = 5.4; S.tLookY = 0.72;
+      S.tCamY = 0.85; S.tCamZ = 5.1; S.tLookY = 0.78;
       if (plinthG) plinthG.visible = false;
     } else {
-      S.tCamY = 0.25; S.tCamZ = 9.0; S.tLookY = 0.02;
+      S.tCamY = 0.2; S.tCamZ = 8.9; S.tLookY = 0.02;
       if (plinthG) plinthG.visible = true;
     }
   };
@@ -647,9 +786,7 @@
     if (!init(targetCanvas)) return false;
     if (canvas && canvas.parentElement) canvas.parentElement.classList.add("has3d");
     if (A.on) { size(); return true; }
-    A.on = true;
-    last = performance.now();
-    size();
+    A.on = true; last = performance.now(); size();
     raf = requestAnimationFrame(frame);
     return true;
   };

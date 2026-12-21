@@ -1,4 +1,4 @@
-/* ===== Azura Roblox-Style Avatar Editor & Outfit Library (v1.2.0) =====
+/* ===== Azura Roblox-Style Avatar Editor & Outfit Library (v1.3.0) =====
    Viewport 3D full-body putar 360° + kontrol kamera (Wajah/Setengah/Penuh),
    slider proporsi tubuh remaja/dewasa, 1.024+ preset pakaian & model siap pakai,
    dan total kombinasi > 1 miliar. */

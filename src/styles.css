@@ -668,7 +668,7 @@ button:disabled { cursor: default; }
 .companion-controls > small { opacity: .7; font-size: 11px; line-height: 1.4; }
 
 
-/* ===== v1.2.0: Liquid Glass Hitam-Putih ===== */
+/* ===== v1.3.0: Liquid Glass Hitam-Putih ===== */
 /* Logo monokrom: file logo.png sudah abu-putih; di tema terang dibalik jadi hitam */
 [data-theme="light"] img[src$="logo.png"] { filter: invert(1); }
 [data-theme="light"] .brand-logo { filter: invert(1) drop-shadow(0 2px 6px rgba(255, 255, 255, .5)); }
@@ -762,7 +762,7 @@ html[data-theme] .topbar::after { display: none; }
 }
 
 
-/* ===== v1.2.0: Karakter Berwarna, Mesin Suara Gratis, & Studio Library 1.024+ ===== */
+/* ===== v1.3.0: Karakter Berwarna, Mesin Suara Gratis, & Studio Library 1.024+ ===== */
 .voice-orb.has3d {
   background: var(--av-bg, radial-gradient(circle at 30% 25%, #38bdf8 0%, #1d4ed8 48%, #0f172a 100%)) !important;
   box-shadow: 0 18px 48px rgba(37, 99, 235, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
@@ -864,7 +864,7 @@ html[data-theme] .topbar::after { display: none; }
 }
 
 
-/* ===== v1.2.0: Roblox-Style Avatar Editor & Mode Suara Gratis Input ===== */
+/* ===== v1.3.0: Roblox-Style Avatar Editor & Mode Suara Gratis Input ===== */
 .voice-text-form {
   display: flex; gap: 8px; width: min(520px, calc(100% - 28px)); margin: 0 auto 10px;
 }
@@ -922,3 +922,7 @@ html[data-theme] .topbar::after { display: none; }
   .rbx-layout { grid-template-columns: 1fr !important; grid-template-rows: 270px 1fr !important; }
   .rbx-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/* ===== v1.3.0: Tombol Bicara & Tes Suara + Polish VTuber ===== */
+.voice-ctls { flex-wrap: wrap; justify-content: center; gap: 8px; }
+.voice-ctl.primary-ctl { background: linear-gradient(135deg, #ec4899, #6366f1); color: #fff; border: 0; font-weight: 700; }
