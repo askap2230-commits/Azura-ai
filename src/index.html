@@ -88,7 +88,7 @@
     </div>
 
     <div class="sidebar-foot">
-      <span>Azura AI &middot; v1.1.1</span>
+      <span>Azura AI &middot; v1.2.0</span>
       <button type="button" id="clear-all" class="clear-btn">Hapus semua</button>
     </div>
   </aside>
@@ -177,6 +177,10 @@
       <p id="voice-heard" class="voice-line"></p>
       <p id="voice-said" class="voice-line ai"></p>
     </div>
+    <form id="voice-text-form" class="voice-text-form" autocomplete="off">
+      <input id="voice-text-in" type="text" placeholder="Ketik pesan di mode suara (100% gratis)…" />
+      <button type="submit" class="btn-mini primary">Kirim</button>
+    </form>
     <div class="voice-bar">
       <div id="voice-picks" class="voice-picks"></div>
       <div class="voice-ctls">
@@ -221,7 +225,7 @@
         <div class="pf-stats">
           <div class="pf-stat"><b id="pf-stat-chats">0</b><small>Percakapan</small></div>
           <div class="pf-stat"><b id="pf-stat-banner">Bawaan</b><small>Banner</small></div>
-          <div class="pf-stat"><b id="pf-stat-ver">v1.1.1</b><small>Versi Azura</small></div>
+          <div class="pf-stat"><b id="pf-stat-ver">v1.2.0</b><small>Versi Azura</small></div>
         </div>
 
         <div class="pf-editor form">
@@ -238,30 +242,39 @@
       </div>
     </div>
   </section>
-    <section id="cl-modal" class="cl-modal" role="dialog" aria-modal="true" aria-label="Studio Karakter &amp; Library" hidden>
-    <div class="cl-shell">
+    <section id="cl-modal" class="cl-modal rbx-modal" role="dialog" aria-modal="true" aria-label="Avatar Editor &amp; Library" hidden>
+    <div class="cl-shell rbx-shell">
       <div class="cl-topbar">
         <div>
-          <h2>Studio Karakter &amp; Library</h2>
-          <small>Remaja / Dewasa &middot; Full Color &middot; 1.024+ Pakaian &amp; Model</small>
+          <h2>Avatar Editor</h2>
+          <small>Putar 360° &middot; Remaja / Dewasa &middot; 1.024+ Pakaian &amp; Model</small>
         </div>
         <div class="cl-top-acts">
           <button type="button" id="cl-rand" class="btn-mini glass-btn">Acak</button>
-          <button type="button" id="cl-save" class="btn-mini glass-btn primary">Simpan ke Library</button>
-          <button type="button" id="cl-close" class="icon-btn" aria-label="Tutup Studio Karakter"><svg><use href="#i-close"/></svg></button>
+          <button type="button" id="cl-save" class="btn-mini glass-btn primary">Simpan Outfit</button>
+          <button type="button" id="cl-close" class="icon-btn" aria-label="Tutup Avatar Editor"><svg><use href="#i-close"/></svg></button>
         </div>
       </div>
-      <div class="cl-layout">
-        <div class="cl-preview-col">
-          <div id="cl-preview-wrap" class="cl-preview-wrap">
+      <div class="cl-layout rbx-layout">
+        <div class="cl-preview-col rbx-stage-col">
+          <div id="cl-preview-wrap" class="cl-preview-wrap rbx-stage">
             <canvas id="cl-preview-canvas" class="cl-preview-canvas"></canvas>
+            <div class="rbx-hint">Geser untuk putar 360°</div>
+          </div>
+          <div class="rbx-cam-bar">
+            <button type="button" class="rbx-cam-btn" data-cam="face">Wajah</button>
+            <button type="button" class="rbx-cam-btn" data-cam="bust">Setengah</button>
+            <button type="button" class="rbx-cam-btn on" data-cam="full">Penuh</button>
+            <button type="button" class="rbx-cam-btn" data-cam-reset="1">Reset</button>
           </div>
         </div>
         <div class="cl-panel-col">
-          <div class="cl-tabs">
-            <button type="button" class="cl-tab on" data-tab="custom">Kustomisasi</button>
+          <div class="cl-tabs rbx-tabs">
+            <button type="button" class="cl-tab on" data-tab="character">Karakter</button>
+            <button type="button" class="cl-tab" data-tab="outfit">Pakaian</button>
+            <button type="button" class="cl-tab" data-tab="accessory">Aksesori</button>
             <button type="button" class="cl-tab" data-tab="presets">Library 1.024+</button>
-            <button type="button" class="cl-tab" data-tab="saved">Tersimpan Saya</button>
+            <button type="button" class="cl-tab" data-tab="saved">Tersimpan</button>
           </div>
           <div id="cl-body" class="cl-body"></div>
         </div>

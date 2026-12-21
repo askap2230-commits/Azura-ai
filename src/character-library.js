@@ -1,6 +1,7 @@
-/* ===== Azura Custom Character & Outfit Library (v1.1.1) =====
-   Katalog 1.024+ preset pakaian & model karakter remaja/dewasa berwarna
-   + kustomisasi penuh (> 1 miliar kombinasi unik) + simpan ke koleksi lokal. */
+/* ===== Azura Roblox-Style Avatar Editor & Outfit Library (v1.2.0) =====
+   Viewport 3D full-body putar 360° + kontrol kamera (Wajah/Setengah/Penuh),
+   slider proporsi tubuh remaja/dewasa, 1.024+ preset pakaian & model siap pakai,
+   dan total kombinasi > 1 miliar. */
 (function () {
   "use strict";
 
@@ -103,44 +104,65 @@
     { id: "#e7d3b0", n: "Champagne" },
   ];
 
+  const PANTS_COLORS = [
+    { id: "#1f2937", n: "Slate Dark" },
+    { id: "#0f172a", n: "Hitam Denim" },
+    { id: "#1e3a5f", n: "Indigo Jeans" },
+    { id: "#475569", n: "Abu Cargo" },
+    { id: "#78350f", n: "Cokelat Chino" },
+    { id: "#d6c3a5", n: "Krem Khaki" },
+    { id: "#3f6212", n: "Olive Army" },
+    { id: "#f1f5f9", n: "Putih Bersih" },
+  ];
+
+  const SHOE_COLORS = [
+    { id: "#f8fafc", n: "Putih" },
+    { id: "#18181b", n: "Hitam" },
+    { id: "#b91c1c", n: "Merah" },
+    { id: "#2563eb", n: "Biru" },
+    { id: "#d97706", n: "Cokelat Tan" },
+    { id: "#64748b", n: "Abu" },
+  ];
+
   const ACCESSORIES = [
-    { id: "none", n: "Tanpa Aksesori" },
-    { id: "glasses", n: "Kacamata Tipis" },
-    { id: "sunglasses", n: "Kacamata Hitam" },
-    { id: "earrings", n: "Anting Lingkar" },
-    { id: "pearl_necklace", n: "Kalung Mutiara" },
-    { id: "choker", n: "Choker Minimalis" },
-    { id: "scarf", n: "Syal Rajut" },
-    { id: "headset", n: "Headset Studio" },
-    { id: "hair_clip", n: "Jepit Rambut" },
-    { id: "beret", n: "Topi Beret" },
+    { id: "none", n: "Tanpa" },
+    { id: "glasses", n: "Kacamata" },
+    { id: "sunglasses", n: "Sun Glasses" },
+    { id: "earrings", n: "Anting" },
+    { id: "pearl_necklace", n: "Mutiara" },
+    { id: "choker", n: "Choker" },
+    { id: "scarf", n: "Syal" },
+    { id: "headset", n: "Headset" },
+    { id: "hair_clip", n: "Jepit" },
+    { id: "beret", n: "Beret" },
   ];
 
   const BG_THEMES = [
     { id: "ocean", n: "Ocean Mist", css: "radial-gradient(circle at 30% 25%, #38bdf8 0%, #1d4ed8 48%, #0f172a 100%)" },
     { id: "sunset", n: "Sunset Glow", css: "radial-gradient(circle at 30% 25%, #fb923c 0%, #e11d48 50%, #3b0764 100%)" },
-    { id: "sakura", n: "Cherry Blossom", css: "radial-gradient(circle at 30% 25%, #fbcfe8 0%, #ec4899 50%, #4c1d95 100%)" },
-    { id: "aurora", n: "Aurora Night", css: "radial-gradient(circle at 30% 25%, #34d399 0%, #0284c7 48%, #1e1b4b 100%)" },
-    { id: "lavender", n: "Lavender Dream", css: "radial-gradient(circle at 30% 25%, #e9d5ff 0%, #8b5cf6 50%, #2e1065 100%)" },
-    { id: "emerald", n: "Emerald Forest", css: "radial-gradient(circle at 30% 25%, #6ee7b7 0%, #047857 52%, #052e16 100%)" },
-    { id: "golden", n: "Golden Hour", css: "radial-gradient(circle at 30% 25%, #fde68a 0%, #d97706 50%, #451a03 100%)" },
-    { id: "studio", n: "Soft Studio", css: "radial-gradient(circle at 30% 25%, #e2e8f0 0%, #475569 52%, #0f172a 100%)" },
+    { id: "sakura", n: "Sakura", css: "radial-gradient(circle at 30% 25%, #fbcfe8 0%, #ec4899 50%, #4c1d95 100%)" },
+    { id: "aurora", n: "Aurora", css: "radial-gradient(circle at 30% 25%, #34d399 0%, #0284c7 48%, #1e1b4b 100%)" },
+    { id: "lavender", n: "Lavender", css: "radial-gradient(circle at 30% 25%, #e9d5ff 0%, #8b5cf6 50%, #2e1065 100%)" },
+    { id: "emerald", n: "Emerald", css: "radial-gradient(circle at 30% 25%, #6ee7b7 0%, #047857 52%, #052e16 100%)" },
+    { id: "golden", n: "Golden", css: "radial-gradient(circle at 30% 25%, #fde68a 0%, #d97706 50%, #451a03 100%)" },
+    { id: "studio", n: "Studio", css: "radial-gradient(circle at 30% 25%, #cbd5e1 0%, #475569 52%, #0f172a 100%)" },
   ];
 
   const TOTAL_OUTFIT_COMBOS = OUTFIT_STYLES.length * OUTFIT_COLORS.length * ACCENT_COLORS.length; // 2.048
 
-  // Buat katalog 1.024 preset pakaian & model karakter secara deterministik
   const PRESETS = [];
   let idx = 0;
   for (let o = 0; o < OUTFIT_STYLES.length; o++) {
     for (let c = 0; c < OUTFIT_COLORS.length; c++) {
-      for (let a = 0; a < 4; a++) { // 16 * 16 * 4 = 1.024 preset unik
+      for (let a = 0; a < 4; a++) {
         const accIdx = (a * 2 + o + c) % ACCENT_COLORS.length;
         const hs = HAIR_STYLES[(o * 3 + c + a) % HAIR_STYLES.length];
         const hc = HAIR_COLORS[(c * 2 + a + o) % HAIR_COLORS.length];
         const sk = SKIN_TONES[(o + c + a) % SKIN_TONES.length];
         const ey = EYE_COLORS[(c + a * 3 + o) % EYE_COLORS.length];
         const ac = ACCESSORIES[(o * 2 + a + c) % ACCESSORIES.length];
+        const pt = PANTS_COLORS[(o + c + a * 2) % PANTS_COLORS.length];
+        const sh = SHOE_COLORS[(o * 2 + c + a) % SHOE_COLORS.length];
         const bg = BG_THEMES[(o + c) % BG_THEMES.length];
         idx++;
         PRESETS.push({
@@ -153,6 +175,8 @@
             outfitStyle: OUTFIT_STYLES[o].id,
             outfitColor: OUTFIT_COLORS[c].id,
             accentColor: ACCENT_COLORS[accIdx].id,
+            pantsColor: pt.id,
+            shoeColor: sh.id,
             hairStyle: hs.id,
             hairColor: hc.id,
             skin: sk.id,
@@ -167,7 +191,7 @@
 
   const SAVED_KEY = "azura_saved_characters";
   const PAGE_SIZE = 48;
-  let state = { tab: "custom", cat: "Semua", q: "", page: 1, open: false };
+  let state = { tab: "character", cat: "Semua", q: "", page: 1, open: false, cam: "full" };
 
   function loadSaved() {
     try { return JSON.parse(localStorage.getItem(SAVED_KEY) || "[]"); } catch { return []; }
@@ -188,41 +212,90 @@
     return window.AzuraAvatar ? window.AzuraAvatar.getStyle() : {
       skin: SKIN_TONES[1].id, hairColor: HAIR_COLORS[0].id, hairStyle: HAIR_STYLES[0].id,
       eyeColor: EYE_COLORS[2].id, outfitStyle: OUTFIT_STYLES[0].id, outfitColor: OUTFIT_COLORS[0].id,
-      accentColor: ACCENT_COLORS[0].id, accessory: ACCESSORIES[3].id, bgTheme: BG_THEMES[0].id,
+      accentColor: ACCENT_COLORS[0].id, pantsColor: PANTS_COLORS[0].id, shoeColor: SHOE_COLORS[0].id,
+      accessory: ACCESSORIES[3].id, bgTheme: BG_THEMES[0].id, heightScale: 1.0, shoulderScale: 1.0,
     };
   }
 
   function setStyle(patch) {
     if (window.AzuraAvatar) window.AzuraAvatar.applyStyle(patch);
     applyThemeBg((patch && patch.bgTheme) || curStyle().bgTheme);
-    if (state.open && state.tab === "custom") renderCustomControls();
+    if (state.open && state.tab !== "presets" && state.tab !== "saved") renderTab();
   }
 
-  function renderChips(title, items, activeId, key, isColor) {
-    return `<div class="cl-sec"><div class="cl-sec-title">${title}</div><div class="cl-grid">${
+  function renderTiles(title, items, activeId, key, isColor) {
+    return `<div class="rbx-sec"><div class="rbx-sec-title">${title}</div><div class="rbx-grid">${
       items.map((it) => {
         const on = it.id === activeId ? " on" : "";
-        const sw = isColor ? `<i class="cl-sw" style="background:${it.id}"></i>` : "";
-        return `<button type="button" class="cl-chip${on}" data-k="${key}" data-v="${it.id}">${sw}<span>${it.n}</span></button>`;
+        const vis = isColor
+          ? `<div class="rbx-swatch" style="background:${it.id}"></div>`
+          : `<div class="rbx-icon">${it.n.slice(0, 2).toUpperCase()}</div>`;
+        return `<button type="button" class="rbx-tile${on}" data-k="${key}" data-v="${it.id}">${vis}<span>${it.n}</span></button>`;
       }).join("")
     }</div></div>`;
   }
 
-  function renderCustomControls() {
+  function renderSliders(s) {
+    const h = Math.round(((s.heightScale || 1.0) - 0.92) / 0.2 * 100);
+    const sh = Math.round(((s.shoulderScale || 1.0) - 0.9) / 0.24 * 100);
+    return `
+      <div class="rbx-sec">
+        <div class="rbx-sec-title">Proporsi Tubuh (Remaja – Dewasa)</div>
+        <div class="rbx-sliders">
+          <label><span>Tinggi Badan <b>${h}%</b></span>
+            <input id="rbx-h" type="range" min="0.92" max="1.12" step="0.01" value="${s.heightScale || 1.0}" />
+          </label>
+          <label><span>Lebar Bahu <b>${sh}%</b></span>
+            <input id="rbx-s" type="range" min="0.90" max="1.14" step="0.01" value="${s.shoulderScale || 1.0}" />
+          </label>
+        </div>
+      </div>`;
+  }
+
+  function bindSliders() {
+    const hEl = document.getElementById("rbx-h");
+    const sEl = document.getElementById("rbx-s");
+    if (hEl) hEl.addEventListener("input", () => {
+      if (window.AzuraAvatar) window.AzuraAvatar.applyStyle({ heightScale: Number(hEl.value) });
+    });
+    if (sEl) sEl.addEventListener("input", () => {
+      if (window.AzuraAvatar) window.AzuraAvatar.applyStyle({ shoulderScale: Number(sEl.value) });
+    });
+  }
+
+  function renderCharacterTab() {
+    const s = curStyle();
+    const body = document.getElementById("cl-body");
+    if (!body) return;
+    body.innerHTML =
+      renderSliders(s) +
+      renderTiles("Warna Kulit (6)", SKIN_TONES, s.skin, "skin", true) +
+      renderTiles("Model Rambut (12)", HAIR_STYLES, s.hairStyle, "hairStyle", false) +
+      renderTiles("Warna Rambut (12)", HAIR_COLORS, s.hairColor, "hairColor", true) +
+      renderTiles("Warna Mata (8)", EYE_COLORS, s.eyeColor, "eyeColor", true);
+    bindSliders();
+  }
+
+  function renderOutfitTab() {
     const s = curStyle();
     const body = document.getElementById("cl-body");
     if (!body) return;
     body.innerHTML =
       `<div class="cl-stat-bar">Total kombinasi pakaian: <b>${TOTAL_OUTFIT_COMBOS.toLocaleString("id-ID")}</b> · Preset Library: <b>${PRESETS.length.toLocaleString("id-ID")}</b></div>` +
-      renderChips("Gaya Pakaian (16 Model)", OUTFIT_STYLES, s.outfitStyle, "outfitStyle", false) +
-      renderChips("Warna Pakaian Utama (16)", OUTFIT_COLORS, s.outfitColor, "outfitColor", true) +
-      renderChips("Warna Aksen / Trim (8)", ACCENT_COLORS, s.accentColor, "accentColor", true) +
-      renderChips("Model Rambut (12)", HAIR_STYLES, s.hairStyle, "hairStyle", false) +
-      renderChips("Warna Rambut (12)", HAIR_COLORS, s.hairColor, "hairColor", true) +
-      renderChips("Aksesori (10)", ACCESSORIES, s.accessory, "accessory", false) +
-      renderChips("Warna Kulit (6)", SKIN_TONES, s.skin, "skin", true) +
-      renderChips("Warna Mata (8)", EYE_COLORS, s.eyeColor, "eyeColor", true) +
-      renderChips("Tema Warna Latar (8)", BG_THEMES, s.bgTheme, "bgTheme", false);
+      renderTiles("Model Pakaian (16)", OUTFIT_STYLES, s.outfitStyle, "outfitStyle", false) +
+      renderTiles("Warna Utama (16)", OUTFIT_COLORS, s.outfitColor, "outfitColor", true) +
+      renderTiles("Warna Aksen (8)", ACCENT_COLORS, s.accentColor, "accentColor", true) +
+      renderTiles("Warna Celana / Bawahan (8)", PANTS_COLORS, s.pantsColor, "pantsColor", true) +
+      renderTiles("Warna Sepatu (6)", SHOE_COLORS, s.shoeColor, "shoeColor", true);
+  }
+
+  function renderAccessoryTab() {
+    const s = curStyle();
+    const body = document.getElementById("cl-body");
+    if (!body) return;
+    body.innerHTML =
+      renderTiles("Aksesori (10)", ACCESSORIES, s.accessory, "accessory", false) +
+      renderTiles("Tema Latar Studio (8)", BG_THEMES, s.bgTheme, "bgTheme", false);
   }
 
   function renderPresets() {
@@ -253,8 +326,8 @@
             <div class="cl-swatches">
               <i style="background:${p.style.outfitColor}"></i>
               <i style="background:${p.style.accentColor}"></i>
+              <i style="background:${p.style.pantsColor}"></i>
               <i style="background:${p.style.hairColor}"></i>
-              <i style="background:${p.style.skin}"></i>
             </div>
             <div class="cl-card-name">#${p.num} · ${p.name}</div>
             <small class="cl-card-cat">${p.cat}</small>
@@ -284,7 +357,7 @@
     if (!body) return;
     const list = loadSaved();
     if (!list.length) {
-      body.innerHTML = `<div class="cl-empty">Belum ada karakter tersimpan.<br>Kreasikan tampilan di tab <b>Kustomisasi</b> lalu tekan <b>Simpan ke Library</b>.</div>`;
+      body.innerHTML = `<div class="cl-empty">Belum ada avatar tersimpan.<br>Kreasikan karaktermu lalu tekan <b>Simpan Outfit</b>.</div>`;
       return;
     }
     body.innerHTML = `<div class="cl-preset-grid">${list.map((it, i) => `
@@ -292,8 +365,8 @@
         <div class="cl-swatches">
           <i style="background:${it.style.outfitColor}"></i>
           <i style="background:${it.style.accentColor}"></i>
+          <i style="background:${it.style.pantsColor || "#1f2937"}"></i>
           <i style="background:${it.style.hairColor}"></i>
-          <i style="background:${it.style.skin}"></i>
         </div>
         <div class="cl-card-name">${(it.name || "Kreasi Saya").replace(/</g, "&lt;")}</div>
         <div class="cl-saved-acts">
@@ -307,9 +380,19 @@
     document.querySelectorAll("#cl-modal .cl-tab").forEach((b) => {
       b.classList.toggle("on", b.dataset.tab === state.tab);
     });
-    if (state.tab === "custom") renderCustomControls();
+    if (state.tab === "character") renderCharacterTab();
+    else if (state.tab === "outfit") renderOutfitTab();
+    else if (state.tab === "accessory") renderAccessoryTab();
     else if (state.tab === "presets") renderPresets();
     else renderSaved();
+  }
+
+  function setCam(mode) {
+    state.cam = mode;
+    if (window.AzuraAvatar && window.AzuraAvatar.setCameraMode) window.AzuraAvatar.setCameraMode(mode);
+    document.querySelectorAll("#cl-modal [data-cam]").forEach((b) => {
+      b.classList.toggle("on", b.dataset.cam === mode);
+    });
   }
 
   function randomize() {
@@ -322,20 +405,22 @@
       outfitStyle: pick(OUTFIT_STYLES),
       outfitColor: pick(OUTFIT_COLORS),
       accentColor: pick(ACCENT_COLORS),
+      pantsColor: pick(PANTS_COLORS),
+      shoeColor: pick(SHOE_COLORS),
       accessory: pick(ACCESSORIES),
       bgTheme: pick(BG_THEMES),
     });
     if (typeof toast === "function") toast("Gaya karakter diacak!");
-    if (state.tab !== "custom") renderTab();
+    if (state.open) renderTab();
   }
 
   function saveCurrent() {
-    const name = prompt("Beri nama untuk karakter / pakaian ini:", "Gaya Kustom Azura");
+    const name = prompt("Beri nama untuk avatar / outfit ini:", "Outfit Kustom Azura");
     if (!name || !name.trim()) return;
     const list = loadSaved();
     list.unshift({ name: name.trim().slice(0, 40), style: curStyle(), ts: Date.now() });
     saveSaved(list);
-    if (typeof toast === "function") toast("Disimpan ke Library: " + name.trim());
+    if (typeof toast === "function") toast("Disimpan ke Tersimpan: " + name.trim());
     state.tab = "saved";
     renderTab();
   }
@@ -346,7 +431,10 @@
     state.open = true;
     m.hidden = false;
     const pv = document.getElementById("cl-preview-canvas");
-    if (window.AzuraAvatar && pv) window.AzuraAvatar.start(pv);
+    if (window.AzuraAvatar && pv) {
+      window.AzuraAvatar.start(pv);
+      setCam(state.cam || "full");
+    }
     applyThemeBg(curStyle().bgTheme);
     renderTab();
   }
@@ -356,11 +444,11 @@
     if (!m) return;
     state.open = false;
     m.hidden = true;
-    // Kembalikan canvas avatar ke Mode Suara jika sedang aktif
     const voiceOverlay = document.getElementById("voice");
     const voiceCanvas = document.getElementById("voice-avatar");
     if (window.AzuraAvatar && voiceOverlay && !voiceOverlay.hidden && voiceCanvas) {
       window.AzuraAvatar.start(voiceCanvas);
+      window.AzuraAvatar.setCameraMode("bust");
     } else if (window.AzuraAvatar) {
       window.AzuraAvatar.stop();
     }
@@ -383,6 +471,12 @@
     if (saveBtn) saveBtn.addEventListener("click", saveCurrent);
 
     m.addEventListener("click", (e) => {
+      const camBtn = e.target.closest("[data-cam]");
+      if (camBtn) { setCam(camBtn.dataset.cam); return; }
+      if (e.target.closest("[data-cam-reset]")) {
+        if (window.AzuraAvatar && window.AzuraAvatar.resetView) window.AzuraAvatar.resetView();
+        return;
+      }
       const tab = e.target.closest("[data-tab]");
       if (tab) { state.tab = tab.dataset.tab; renderTab(); return; }
       const chip = e.target.closest("[data-k][data-v]");
@@ -422,6 +516,7 @@
     PRESETS,
     TOTAL_OUTFIT_COMBOS,
     applyThemeBg,
+    randomize,
     open: openModal,
     close: closeModal,
   };
