@@ -88,7 +88,7 @@
     </div>
 
     <div class="sidebar-foot">
-      <span>Azura AI &middot; v1.0.1</span>
+      <span>Azura AI &middot; v1.1.1</span>
       <button type="button" id="clear-all" class="clear-btn">Hapus semua</button>
     </div>
   </aside>
@@ -128,6 +128,7 @@
               <button type="button" role="menuitem" class="pm-item" data-act="mode-sharpen" data-tog="sharpen"><svg><use href="#i-image"/></svg><span><b>Pertajam foto</b><small>Diproses di HP, tanpa kuota</small></span></button>
               <button type="button" role="menuitem" class="pm-item" data-act="open-studio"><svg><use href="#i-palette"/></svg><span><b>Studio desain</b><small>Template logo, poster, banner</small></span></button>
               <div class="pm-label">Mode</div>
+              <button type="button" role="menuitem" class="pm-item" data-act="open-charlib"><svg><use href="#i-sparkle"/></svg><span><b>Studio Karakter</b><small>1.024+ pakaian &amp; kustom model 3D</small></span></button>
               <button type="button" role="menuitem" class="pm-item" data-act="open-voice"><svg><use href="#i-wave"/></svg><span><b>Mode suara</b><small>Ngobrol langsung pakai suara</small></span></button>
               <button type="button" role="menuitem" class="pm-item" data-act="tog-search" data-tog="search"><svg><use href="#i-globe"/></svg><span><b>Pencarian web</b><small>Jawaban dengan info terbaru &amp; sumber</small></span><i class="pm-dot"></i></button>
               <button type="button" role="menuitem" class="pm-item" data-act="tog-pro" data-tog="pro"><svg><use href="#i-bolt"/></svg><span><b>Mode Pro</b><small>Lebih teliti &amp; bersumber, bukan jaminan 100%</small></span><i class="pm-dot"></i></button>
@@ -165,6 +166,7 @@
   <div id="voice" class="voice" hidden role="dialog" aria-modal="true" aria-label="Mode suara">
     <div class="voice-top">
       <span id="voice-mood" class="mood-chip"></span>
+      <button type="button" class="btn-mini glass-btn cl-open-pill" data-act="open-charlib" aria-label="Buka Studio Karakter">Studio Karakter</button>
       <button type="button" id="voice-close" class="icon-btn" aria-label="Tutup mode suara"><svg><use href="#i-close"/></svg></button>
     </div>
     <div class="voice-stage">
@@ -219,7 +221,7 @@
         <div class="pf-stats">
           <div class="pf-stat"><b id="pf-stat-chats">0</b><small>Percakapan</small></div>
           <div class="pf-stat"><b id="pf-stat-banner">Bawaan</b><small>Banner</small></div>
-          <div class="pf-stat"><b id="pf-stat-ver">v1.0.1</b><small>Versi Azura</small></div>
+          <div class="pf-stat"><b id="pf-stat-ver">v1.1.1</b><small>Versi Azura</small></div>
         </div>
 
         <div class="pf-editor form">
@@ -236,11 +238,42 @@
       </div>
     </div>
   </section>
+    <section id="cl-modal" class="cl-modal" role="dialog" aria-modal="true" aria-label="Studio Karakter &amp; Library" hidden>
+    <div class="cl-shell">
+      <div class="cl-topbar">
+        <div>
+          <h2>Studio Karakter &amp; Library</h2>
+          <small>Remaja / Dewasa &middot; Full Color &middot; 1.024+ Pakaian &amp; Model</small>
+        </div>
+        <div class="cl-top-acts">
+          <button type="button" id="cl-rand" class="btn-mini glass-btn">Acak</button>
+          <button type="button" id="cl-save" class="btn-mini glass-btn primary">Simpan ke Library</button>
+          <button type="button" id="cl-close" class="icon-btn" aria-label="Tutup Studio Karakter"><svg><use href="#i-close"/></svg></button>
+        </div>
+      </div>
+      <div class="cl-layout">
+        <div class="cl-preview-col">
+          <div id="cl-preview-wrap" class="cl-preview-wrap">
+            <canvas id="cl-preview-canvas" class="cl-preview-canvas"></canvas>
+          </div>
+        </div>
+        <div class="cl-panel-col">
+          <div class="cl-tabs">
+            <button type="button" class="cl-tab on" data-tab="custom">Kustomisasi</button>
+            <button type="button" class="cl-tab" data-tab="presets">Library 1.024+</button>
+            <button type="button" class="cl-tab" data-tab="saved">Tersimpan Saya</button>
+          </div>
+          <div id="cl-body" class="cl-body"></div>
+        </div>
+      </div>
+    </div>
+  </section>
   <div id="toast" class="toast" role="status" hidden></div>
   <script src="intimate-companion.js"></script>
   <script src="main.js"></script>
   <script src="vendor/three.min.js"></script>
   <script src="avatar.js"></script>
+  <script src="character-library.js"></script>
   <script src="voice.js"></script>
 </body>
 </html>

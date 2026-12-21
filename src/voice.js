@@ -1,10 +1,22 @@
-/* Mode suara Azura: rekam (deteksi diam otomatis) -> Gemini memahami audio -> Gemini TTS bersuara.
-   Berbagi lingkup global dengan main.js (settings, riwayat, generate, dll). */
+/* Mode suara Azura v1.1.1:
+   - Mendukung 3 mesin suara: Otomatis (Gemini TTS -> fallback otomatis Gratis/Perangkat),
+     Gratis (Web Speech API tanpa token/kuota), dan Gemini TTS.
+   - Saat kuota/token voice Gemini habis (429/quota/dll.), otomatis dialihkan ke suara perangkat
+     tanpa diam dan tanpa spam error. */
 (() => {
   const TTS_MODELS = ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"];
   const VOICE_GROUPS = [
     { g: "Perempuan", v: [["Kore", "Tegas"], ["Aoede", "Santai"], ["Zephyr", "Ceria"], ["Leda", "Muda"], ["Sulafat", "Hangat"]] },
     { g: "Laki-laki", v: [["Puck", "Ceria"], ["Charon", "Tenang"], ["Fenrir", "Semangat"], ["Orus", "Tegas"], ["Achird", "Ramah"]] },
+  ];
+  const VOICE_PITCH = {
+    Kore: 1.04, Aoede: 1.1, Zephyr: 1.16, Leda: 1.12, Sulafat: 1.0,
+    Puck: 0.94, Charon: 0.84, Fenrir: 0.9, Orus: 0.82, Achird: 0.92,
+  };
+  const ENGINES = [
+    ["auto", "Otomatis"],
+    ["browser", "Gratis (Perangkat)"],
+    ["gemini", "Gemini TTS"],
   ];
   const TONE = {
     tawa: "ceria sambil tertawa kecil", senang: "riang", semangat: "penuh semangat", peduli: "lembut dan hangat",
@@ -23,6 +35,7 @@
     stream: null, ctx: null, src: null, proc: null, mute0: null, inAn: null, outAn: null, playSrc: null,
     chunks: [], pre: [], speech: false, voicedMs: 0, t0: 0, lastVoice: 0, floor: 0.01, cal: null,
     level: 0, lvl: 0, raf: 0, ttsIdx: 0,
+    geminiBlocked: false, localPulse: 0,
   };
 
   /* ---------- fungsi murni ---------- */
@@ -76,18 +89,41 @@
   function setState(s) {
     V.state = s;
     const o = el("voice");
-    o.className = "voice show st-" + s;
-    el("voice-status").textContent = LABEL[s] || "";
-    el("voice-orb").setAttribute("aria-label", LABEL[s] || "Mode suara");
+    if (o) o.className = "voice show st-" + s;
+    const st = el("voice-status");
+    if (st) st.textContent = LABEL[s] || "";
+    const orb = el("voice-orb");
+    if (orb) orb.setAttribute("aria-label", LABEL[s] || "Mode suara");
     if (window.AzuraAvatar) AzuraAvatar.setState(s);
   }
-  function syncMood(k) { setMood(k); el("voice-mood").innerHTML = el("mood-chip").innerHTML; if (window.AzuraAvatar) AzuraAvatar.setMood(k); }
+  function syncMood(k) {
+    setMood(k);
+    if (el("voice-mood") && el("mood-chip")) el("voice-mood").innerHTML = el("mood-chip").innerHTML;
+    if (window.AzuraAvatar) AzuraAvatar.setMood(k);
+  }
+  function getEngine() {
+    return settings.voiceEngine || "auto";
+  }
   function renderPicks() {
     const cur = settings.voice || "Kore";
-    el("voice-picks").innerHTML = VOICE_GROUPS.map(({ g, v }) => `<div class="vp-group"><span class="vp-label">${g}</span>${
+    const eng = getEngine();
+    const engHtml = `<div class="vp-group vp-engines"><span class="vp-label">Mesin Suara</span>${
+      ENGINES.map(([k, lbl]) => `<button type="button" class="opt${k === eng ? " on" : ""}" data-eng="${k}">${lbl}</button>`).join("")
+    }${V.geminiBlocked && eng === "auto" ? `<span class="vp-badge">Mode Gratis Aktif</span>` : ""}</div>`;
+    const groupsHtml = VOICE_GROUPS.map(({ g, v }) => `<div class="vp-group"><span class="vp-label">${g}</span>${
       v.map(([n, d]) => `<button type="button" class="opt${n === cur ? " on" : ""}" data-v="${n}">${n} <small>${d}</small></button>`).join("")}</div>`).join("");
+    el("voice-picks").innerHTML = engHtml + groupsHtml;
   }
   el("voice-picks").addEventListener("click", (e) => {
+    const eb = e.target.closest("[data-eng]");
+    if (eb) {
+      settings.voiceEngine = eb.dataset.eng;
+      if (eb.dataset.eng === "gemini") V.geminiBlocked = false;
+      saveSettings();
+      renderPicks();
+      toast("Mesin suara: " + eb.textContent);
+      return;
+    }
     const b = e.target.closest("[data-v]");
     if (!b) return;
     settings.voice = b.dataset.v; saveSettings(); renderPicks(); toast("Suara: " + b.dataset.v);
@@ -104,15 +140,19 @@
   function loop() {
     let target = 0;
     if (V.state === "listening" || V.state === "hearing") target = Math.min(1, V.level * 9);
-    else if (V.state === "speaking" && V.outAn) {
-      const d = new Uint8Array(V.outAn.fftSize);
-      V.outAn.getByteTimeDomainData(d);
-      let s = 0;
-      for (const x of d) { const c = (x - 128) / 128; s += c * c; }
-      target = Math.min(1, Math.sqrt(s / d.length) * 5);
+    else if (V.state === "speaking") {
+      if (V.localPulse > 0) {
+        target = 0.25 + 0.5 * Math.abs(Math.sin(performance.now() * 0.015));
+      } else if (V.outAn) {
+        const d = new Uint8Array(V.outAn.fftSize);
+        V.outAn.getByteTimeDomainData(d);
+        let s = 0;
+        for (const x of d) { const c = (x - 128) / 128; s += c * c; }
+        target = Math.min(1, Math.sqrt(s / d.length) * 5);
+      }
     }
     V.lvl += (target - V.lvl) * 0.25;
-    el("voice-orb").style.setProperty("--lvl", V.lvl.toFixed(3));
+    if (el("voice-orb")) el("voice-orb").style.setProperty("--lvl", V.lvl.toFixed(3));
     if (window.AzuraAvatar) AzuraAvatar.setLevel(V.lvl);
     V.raf = requestAnimationFrame(loop);
   }
@@ -159,7 +199,7 @@
     if (!V.speech) return;
     const chunks = V.chunks, voiced = V.voicedMs;
     V.chunks = []; V.pre = []; V.speech = false;
-    if (voiced < 250) { startListening(); return; } // cuma noise
+    if (voiced < 250) { startListening(); return; }
     const total = chunks.reduce((n, c) => n + c.length, 0), all = new Float32Array(total);
     let o = 0;
     for (const c of chunks) { all.set(c, o); o += c.length; }
@@ -197,7 +237,12 @@
     } catch (err) {
       if (tk !== V.token || !V.on) return;
       syncMood("kaget");
-      toast(friendlyError(err));
+      const msg = String(err || "");
+      if (/quota|429|rate.?limit|401|403/i.test(msg)) {
+        toast("Kuota suara Gemini habis. Kamu bisa pakai mesin Gratis (Perangkat) atau lanjut lewat chat teks.");
+      } else {
+        toast(friendlyError(err));
+      }
     }
     if (tk === V.token && V.on) startListening();
   }
@@ -229,7 +274,9 @@
         V.ttsIdx = i;
         return buf;
       } catch (err) {
-        if (/quota|429|api key|permission|401|403|terhubung|belum dipasang/i.test(String(err))) throw err;
+        if (/quota|429|api key|permission|401|403|terhubung|belum dipasang/i.test(String(err))) {
+          throw err;
+        }
       }
     }
     return null;
@@ -243,12 +290,41 @@
       V.playSrc = s; s.start();
     });
   }
-  function browserSpeak(text) {
+
+  function pickIndonesianVoice() {
+    if (!window.speechSynthesis) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    return (
+      voices.find((v) => /id[-_]ID/i.test(v.lang) && /google|female|gadis|damayanti|natural/i.test(v.name)) ||
+      voices.find((v) => /id[-_]ID/i.test(v.lang)) ||
+      voices.find((v) => /^id/i.test(v.lang)) ||
+      voices.find((v) => /ms[-_]MY/i.test(v.lang)) ||
+      null
+    );
+  }
+
+  function browserSpeak(text, mood) {
     return new Promise((res) => {
-      if (!window.speechSynthesis) return res();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "id-ID"; u.onend = u.onerror = () => res();
-      window.speechSynthesis.speak(u);
+      if (!window.speechSynthesis || !text) return res();
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = "id-ID";
+        const best = pickIndonesianVoice();
+        if (best) u.voice = best;
+        const basePitch = VOICE_PITCH[settings.voice || "Kore"] || 1.04;
+        const moodPitch = mood === "semangat" || mood === "tawa" ? 0.08 : mood === "sedih" ? -0.06 : 0;
+        u.pitch = Math.max(0.7, Math.min(1.4, basePitch + moodPitch));
+        u.rate = mood === "semangat" ? 1.06 : mood === "sedih" ? 0.92 : 1.0;
+        V.localPulse = 1;
+        const finish = () => { V.localPulse = 0; res(); };
+        u.onend = finish;
+        u.onerror = finish;
+        window.speechSynthesis.speak(u);
+      } catch {
+        V.localPulse = 0;
+        res();
+      }
     });
   }
 
@@ -257,15 +333,39 @@
     const id = ++V.speakId;
     const alive = () => V.on && tk === V.token && id === V.speakId;
     setState("speaking");
+
+    const eng = getEngine();
+    // Jika pengguna memilih Gratis (Perangkat) atau kuota Gemini TTS sudah habis di sesi ini
+    if (eng === "browser" || (eng === "auto" && V.geminiBlocked)) {
+      await browserSpeak(text, mood);
+      return;
+    }
+
     const parts = splitSentences(text);
     let next = synth(parts[0], mood);
     for (let i = 0; i < parts.length; i++) {
       let buf;
-      try { buf = await next; } catch (err) { toast(friendlyError(err)); return; }
+      try {
+        buf = await next;
+      } catch (err) {
+        if (!alive()) return;
+        const isQuota = /quota|429|api key|permission|401|403|terhubung|belum dipasang/i.test(String(err));
+        if (eng === "auto" || isQuota) {
+          V.geminiBlocked = true;
+          renderPicks();
+          toast("Token/kuota Gemini TTS habis → dialihkan otomatis ke suara gratis perangkat.");
+          await browserSpeak(parts.slice(i).join(" "), mood);
+          return;
+        }
+        toast(friendlyError(err));
+        return;
+      }
       if (!alive()) return;
-      if (!buf) { // TTS Gemini gagal -> suara bawaan perangkat
-        toast("Suara Gemini tidak tersedia, pakai suara perangkat.");
-        await browserSpeak(parts.slice(i).join(" "));
+      if (!buf) {
+        V.geminiBlocked = true;
+        renderPicks();
+        toast("Suara Gemini tidak tersedia → dialihkan ke suara gratis perangkat.");
+        await browserSpeak(parts.slice(i).join(" "), mood);
         return;
       }
       next = i + 1 < parts.length ? synth(parts[i + 1], mood) : null;
@@ -276,6 +376,7 @@
   }
   function stopSpeaking() {
     V.speakId++;
+    V.localPulse = 0;
     if (V.playSrc) { try { V.playSrc.stop(); } catch {} V.playSrc = null; }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
   }
@@ -303,7 +404,7 @@
     V.outAn = V.ctx.createAnalyser(); V.outAn.fftSize = 512; V.outAn.connect(V.ctx.destination);
     V.on = true; V.token++; V.muted = false; V.cal = { t0: performance.now(), sum: 0, n: 0 }; V.floor = 0.01;
     el("voice-mute").classList.remove("on"); el("voice").hidden = false;
-    if (window.AzuraAvatar) AzuraAvatar.start();
+    if (window.AzuraAvatar) AzuraAvatar.start(document.getElementById("voice-avatar"));
     el("voice-heard").textContent = ""; el("voice-said").textContent = "";
     renderPicks(); syncMood(moodNow);
     closeMenu(); closeSidebar();
@@ -329,7 +430,13 @@
   document.querySelector('[data-act="open-voice"]').addEventListener("click", openVoice);
   el("voice-close").addEventListener("click", closeVoice);
   el("voice-end").addEventListener("click", closeVoice);
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && V.on) closeVoice(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      const cl = document.getElementById("cl-modal");
+      if (cl && !cl.hidden && window.AzuraLibrary) { window.AzuraLibrary.close(); return; }
+      if (V.on) closeVoice();
+    }
+  });
 
   el("voice-mute").addEventListener("click", () => {
     V.muted = !V.muted;
